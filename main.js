@@ -8,7 +8,24 @@ const SCENARIOS = {
 };
 const FIRST_COLOR = "#286b80";
 const SECOND_COLOR = "#ae472e";
+const SCENARIO_COLORS = { ssp126: FIRST_COLOR, ssp245: "#b58327", ssp585: SECOND_COLOR };
 const element = (id) => document.getElementById(id);
+function setScenarioText(target, text) {
+  const pattern = /SSP1-2\.6 · Low emissions|SSP2-4\.5 · Intermediate emissions|SSP5-8\.5 · High emissions|low emissions|high emissions/gi;
+  const parts = [];
+  let lastIndex = 0;
+  for (const match of text.matchAll(pattern)) {
+    parts.push(document.createTextNode(text.slice(lastIndex, match.index)));
+    const label = document.createElement("span");
+    const value = match[0].toLowerCase();
+    label.className = `scenario-mention ${value.includes("ssp2") ? "scenario-medium" : value.includes("high emissions") ? "scenario-high" : "scenario-low"}`;
+    label.textContent = match[0];
+    parts.push(label);
+    lastIndex = match.index + match[0].length;
+  }
+  parts.push(document.createTextNode(text.slice(lastIndex)));
+  target.replaceChildren(...parts);
+}
 const signed = (value) =>
   `${value > -0.05 ? "+" : "-"}${Math.abs(value).toFixed(1)} °C`;
 const bandLabel = (latitude) =>
@@ -76,8 +93,61 @@ function initialize(rows, land, metadata, grid) {
     contextLand.attr("d", contextPath);
     contextGrid.attr("d", contextPath);
   }
+  const contextMotionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let contextVisible = !("IntersectionObserver" in window);
+  let contextDragging = false;
+  let contextResumeAt = 0;
+  let contextFrame = null;
+  let contextLastFrame = null;
+  function stopContextSpin() {
+    if (contextFrame !== null) cancelAnimationFrame(contextFrame);
+    contextFrame = null;
+    contextLastFrame = null;
+  }
+  function startContextSpin() {
+    if (contextFrame !== null || !contextVisible || document.hidden || contextMotionPreference.matches) return;
+    contextFrame = requestAnimationFrame(function tick(time) {
+      contextFrame = null;
+      if (!contextVisible || document.hidden || contextMotionPreference.matches) {
+        contextLastFrame = null;
+        return;
+      }
+      if (!contextDragging && time >= contextResumeAt && contextLastFrame !== null)
+        rotateContextGlobe(Math.min(time - contextLastFrame, 50) * 0.004, 0);
+      contextLastFrame = time;
+      contextFrame = requestAnimationFrame(tick);
+    });
+  }
   d3.select("#context-globe")
-    .call(d3.drag().on("drag", (event) => rotateContextGlobe(event.dx * 0.6, event.dy * 0.6)));
+    .call(d3.drag()
+      .on("start", () => { contextDragging = true; })
+      .on("drag", (event) => rotateContextGlobe(event.dx * 0.6, event.dy * 0.6))
+      .on("end", () => {
+        contextDragging = false;
+        contextResumeAt = performance.now() + 2500;
+        contextLastFrame = null;
+        startContextSpin();
+      }));
+  if ("IntersectionObserver" in window) {
+    const contextObserver = new IntersectionObserver((entries) => {
+      contextVisible = entries.some((entry) => entry.isIntersecting);
+      if (contextVisible) startContextSpin();
+      else stopContextSpin();
+    });
+    contextObserver.observe(element("context-globe"));
+  } else {
+    startContextSpin();
+  }
+  contextMotionPreference.addEventListener("change", () => {
+    if (contextMotionPreference.matches) stopContextSpin();
+    else startContextSpin();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopContextSpin();
+    else startContextSpin();
+  });
+  window.addEventListener("pagehide", stopContextSpin);
+  window.addEventListener("pageshow", startContextSpin);
   const displayResolution = 5;
   const sourceColumns = metadata.shape[2];
   const sourceCellCount = metadata.shape[1] * sourceColumns;
@@ -128,6 +198,7 @@ function initialize(rows, land, metadata, grid) {
     { name: "Beijing, China", short: "Beijing", lat: 39.90, lon: 116.40 },
     { name: "Moscow, Russia", short: "Moscow", lat: 55.76, lon: 37.62 },
     { name: "Bogotá, Colombia", short: "Bogotá", lat: 4.71, lon: -74.07 },
+    { name: "Caracas, Venezuela", short: "Caracas", lat: 10.48, lon: -66.90 },
     { name: "Mexico City, Mexico", short: "Mexico City", lat: 19.43, lon: -99.13 },
     { name: "Anchorage, USA", short: "Anchorage", lat: 61.22, lon: -149.90 },
     { name: "Seattle / Vancouver, USA / Canada", short: "Seattle / Vancouver", lat: 47.61, lon: -122.33, sharedCell: true, markerCity: "Seattle", sharedCities: "Seattle and Vancouver" },
@@ -148,6 +219,7 @@ function initialize(rows, land, metadata, grid) {
     { name: "Seoul, South Korea", short: "Seoul", lat: 37.57, lon: 126.98 },
     { name: "Cape Town, South Africa", short: "Cape Town", lat: -33.92, lon: 18.42 },
     { name: "Perth, Australia", short: "Perth", lat: -31.95, lon: 115.86 },
+    { name: "Melbourne, Australia", short: "Melbourne", lat: -37.81, lon: 144.96 },
     { name: "Manila, Philippines", short: "Manila", lat: 14.60, lon: 120.98 },
     { name: "Toronto, Canada", short: "Toronto", lat: 43.65, lon: -79.38 },
     { name: "Dakar, Senegal", short: "Dakar", lat: 14.72, lon: -17.47 },
@@ -161,6 +233,7 @@ function initialize(rows, land, metadata, grid) {
     { name: "Houston, USA", short: "Houston", lat: 29.76, lon: -95.37 },
     { name: "Salt Lake City, USA", short: "Salt Lake City", lat: 40.76, lon: -111.89 },
     { name: "Lima, Peru", short: "Lima", lat: -12.05, lon: -77.04 },
+    { name: "Cusco, Peru", short: "Cusco", lat: -13.53, lon: -71.97 },
     { name: "La Paz, Bolivia", short: "La Paz", lat: -16.50, lon: -68.15 },
     { name: "Santiago, Chile", short: "Santiago", lat: -33.45, lon: -70.67 },
     { name: "Brasília, Brazil", short: "Brasília", lat: -15.79, lon: -47.88 },
@@ -175,10 +248,26 @@ function initialize(rows, land, metadata, grid) {
     { name: "Dhaka, Bangladesh", short: "Dhaka", lat: 23.81, lon: 90.41 },
     { name: "Riyadh, Saudi Arabia", short: "Riyadh", lat: 24.71, lon: 46.68 },
     { name: "Calgary, Canada", short: "Calgary", lat: 51.05, lon: -114.07 },
+    { name: "Atlanta, USA", short: "Atlanta", lat: 33.75, lon: -84.39 },
+    { name: "Washington, D.C., USA", short: "Washington, D.C.", lat: 38.91, lon: -77.04 },
+    { name: "Minneapolis / St. Paul, USA", short: "Minneapolis / St. Paul", lat: 44.98, lon: -93.27, sharedCell: true, markerCity: "Minneapolis", sharedCities: "Minneapolis and St. Paul" },
+    { name: "Oklahoma City, USA", short: "Oklahoma City", lat: 35.47, lon: -97.52 },
+    { name: "Guadalajara, Mexico", short: "Guadalajara", lat: 20.67, lon: -103.35 },
+    { name: "Monterrey, Mexico", short: "Monterrey", lat: 25.69, lon: -100.32 },
+    { name: "Glasgow, UK", short: "Glasgow", lat: 55.86, lon: -4.25 },
+    { name: "Oslo, Norway", short: "Oslo", lat: 59.91, lon: 10.75 },
+    { name: "Helsinki, Finland", short: "Helsinki", lat: 60.17, lon: 24.94 },
+    { name: "Algiers, Algeria", short: "Algiers", lat: 36.75, lon: 3.06 },
+    { name: "Nuuk, Greenland", short: "Nuuk", lat: 64.18, lon: -51.72 },
+    { name: "Havana, Cuba", short: "Havana", lat: 23.11, lon: -82.37 },
+    { name: "Panama City, Panama", short: "Panama City", lat: 8.98, lon: -79.52 },
+    { name: "Guatemala City, Guatemala", short: "Guatemala City", lat: 14.63, lon: -90.51 },
+    { name: "Addis Ababa, Ethiopia", short: "Addis Ababa", lat: 9.03, lon: 38.75 },
   ];
   const cities = [...metadata.cities, ...additionalCities].map((city) => ({
     ...city,
     ...(city.name === "San Diego, USA" ? {name: "Los Angeles / San Diego, USA", short: "Los Angeles / San Diego", sharedCell: true, markerCity: "San Diego", sharedCities: "Los Angeles and San Diego"} : {}),
+    ...(city.name === "New York, USA" ? {name: "New York City, USA", short: "New York City"} : {}),
     cell: cellAt(city.lat, city.lon),
   }));
   const smoothed = {};
@@ -269,8 +358,8 @@ function initialize(rows, land, metadata, grid) {
     ) / d3.sum(areaWeights);
   const { fast: topBand, slow: bottomBand } = extrema.ssp585;
   const topLate = lateAverage("ssp585", topBand);
-  element("takeaway-text").textContent =
-    `By 2081-2100 under ${SCENARIOS.ssp585}, the ${bandLabel(topBand)} band warms ${signed(topLate)}, about ${(topLate / lateGlobal("ssp585")).toFixed(1)} times the global average of ${signed(lateGlobal("ssp585"))}, while the ${bandLabel(bottomBand)} band warms ${signed(lateAverage("ssp585", bottomBand))}. Under ${SCENARIOS.ssp126}, those same bands warm ${signed(lateAverage("ssp126", topBand))} and ${signed(lateAverage("ssp126", bottomBand))}. The emissions path we choose decides how large that gap becomes.`;
+  setScenarioText(element("takeaway-text"),
+    `By 2081-2100 under ${SCENARIOS.ssp585}, the ${bandLabel(topBand)} band warms ${signed(topLate)}, about ${(topLate / lateGlobal("ssp585")).toFixed(1)} times the global average of ${signed(lateGlobal("ssp585"))}, while the ${bandLabel(bottomBand)} band warms ${signed(lateAverage("ssp585", bottomBand))}. Under ${SCENARIOS.ssp126}, those same bands warm ${signed(lateAverage("ssp126", topBand))} and ${signed(lateAverage("ssp126", bottomBand))}. The emissions path we choose decides how large that gap becomes.`);
 
   const colorMinimum = Math.min(-1, Math.floor(metadata.range[0]));
   const colorMaximum = Math.max(18, Math.ceil(metadata.range[1]));
@@ -287,19 +376,23 @@ function initialize(rows, land, metadata, grid) {
   let trendRevealed = false;
 
   for (const id of ["scenario-left", "scenario-right", "globe-scenario-left", "globe-scenario-right"]) {
-    for (const [value, label] of Object.entries(SCENARIOS))
-      element(id).add(new Option(label, value));
+    for (const [value, label] of Object.entries(SCENARIOS)) {
+      const option = new Option(label, value);
+      option.style.color = SCENARIO_COLORS[value];
+      option.style.backgroundColor = "#fff";
+      element(id).add(option);
+    }
   }
   element("scenario-left").value = "ssp126";
   element("scenario-right").value = "ssp585";
   const countryFlags = {
-    "Afghanistan": "af", "Argentina": "ar", "Australia": "au", "Austria": "at", "Bangladesh": "bd", "Bolivia": "bo", "Brazil": "br", "Canada": "ca",
-    "Chile": "cl", "China": "cn", "Colombia": "co", "Egypt": "eg", "France": "fr", "Germany": "de",
+    "Afghanistan": "af", "Algeria": "dz", "Argentina": "ar", "Australia": "au", "Austria": "at", "Bangladesh": "bd", "Bolivia": "bo", "Brazil": "br", "Canada": "ca",
+    "Chile": "cl", "China": "cn", "Colombia": "co", "Cuba": "cu", "Egypt": "eg", "Ethiopia": "et", "Finland": "fi", "France": "fr", "Germany": "de", "Greenland": "gl", "Guatemala": "gt",
     "Iceland": "is", "India": "in", "Indonesia": "id", "Iran": "ir", "Iraq": "iq", "Italy": "it", "Japan": "jp",
-    "Kazakhstan": "kz", "Kenya": "ke", "Mexico": "mx", "Morocco": "ma", "New Zealand": "nz", "Nigeria": "ng", "Peru": "pe", "Philippines": "ph",
+    "Kazakhstan": "kz", "Kenya": "ke", "Mexico": "mx", "Morocco": "ma", "New Zealand": "nz", "Nigeria": "ng", "Norway": "no", "Panama": "pa", "Peru": "pe", "Philippines": "ph",
     "Russia": "ru", "Saudi Arabia": "sa", "Senegal": "sn", "Singapore": "sg", "South Africa": "za",
     "South Korea": "kr", "Spain": "es", "Sweden": "se", "Taiwan": "tw", "Türkiye": "tr", "UK": "gb", "Ukraine": "ua",
-    "United Arab Emirates": "ae", "USA": "us", "Vietnam": "vn",
+    "United Arab Emirates": "ae", "USA": "us", "Venezuela": "ve", "Vietnam": "vn",
   };
   function fillCityLabel(target, city) {
     target.replaceChildren();
@@ -331,7 +424,7 @@ function initialize(rows, land, metadata, grid) {
     fillCityLabel(option, city);
     option.addEventListener("click", () => {
       showHover(null);
-      selectCell(city.cell, city);
+      selectCell(city.cell, city, true, true);
       element("city-menu").open = false;
       element("city-current").focus();
     });
@@ -347,6 +440,16 @@ function initialize(rows, land, metadata, grid) {
     });
     element("city-no-results").hidden = matches > 0;
   }
+  element("city-sort").addEventListener("change", (event) => {
+    const byCountry = event.target.value === "country";
+    const options = [...element("city-options").querySelectorAll("button")];
+    const countryOf = (city) => city.name.includes(", ") ? city.name.split(", ").at(-1) : city.name;
+    options.sort((a, b) => {
+      const first = cities[Number(a.dataset.cityIndex)], second = cities[Number(b.dataset.cityIndex)];
+      return (byCountry ? countryOf(first).localeCompare(countryOf(second)) : 0) || first.name.localeCompare(second.name);
+    });
+    element("city-options").append(...options);
+  });
   element("city-search").addEventListener("input", filterCities);
   element("city-search").addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
@@ -383,6 +486,7 @@ function initialize(rows, land, metadata, grid) {
     );
 
   function selectLocation(latitude, city = null) {
+    cancelGlobeFlight();
     showHover(null);
     selectedLatitude = latitude;
     selectedCell = null;
@@ -397,26 +501,47 @@ function initialize(rows, land, metadata, grid) {
     draw();
   }
 
-  function selectCell(cell, city = null) {
+  function clearLocation() {
+    cancelGlobeFlight();
+    showHover(null);
+    selectedLatitude = null;
+    selectedCell = null;
+    selectedCity = null;
+    element("point-lat").value = "";
+    element("point-lon").value = "";
+    fillCityLabel(element("city-current"), null);
+    globeOverlayDirty = true;
+    draw();
+  }
+
+  function selectCell(cell, city = null, centerGlobe = false, animateGlobe = false) {
+    cancelGlobeFlight();
     selectedCell = cell;
     selectedLatitude = bandFor(cells[cell].lat);
     selectedCity = city;
+    const shouldAnimate = centerGlobe && animateGlobe && globeMode && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (centerGlobe && !shouldAnimate) {
+      globeRotation = [-(city ? city.lon : cells[cell].lon), -(city ? city.lat : cells[cell].lat), 0];
+      globeZoom = 1;
+      if (globeMode) updateGlobePixels();
+    }
     globeOverlayDirty = true;
     fillCityLabel(element("city-current"), city);
     draw();
+    if (shouldAnimate) flyGlobeTo(city ? city.lon : cells[cell].lon, city ? city.lat : cells[cell].lat);
   }
 
   const globalSeries = Object.keys(SCENARIOS).map((scenario, index) => ({
     scenario,
     label: ["Low emissions", "Intermediate", "High emissions"][index],
-    color: [FIRST_COLOR, "#b58327", SECOND_COLOR][index],
+    color: SCENARIO_COLORS[scenario],
     points: years.map((currentYear) => ({
       year: currentYear,
       value: globalAverage(scenario, currentYear),
     })),
   }));
-  element("global-story-insight").textContent =
-    `At the end of the century (2098–2100), the three-model global average reaches ${signed(globalSeries[0].points[85].value)} under low emissions and ${signed(globalSeries[2].points[85].value)} under high emissions.`;
+  setScenarioText(element("global-story-insight"),
+    `At the end of the century (2098-2100), the three-model global average reaches ${signed(globalSeries[0].points[85].value)} under low emissions and ${signed(globalSeries[2].points[85].value)} under high emissions.`);
 
   let globalRevealState = "waiting";
   function drawGlobalChart() {
@@ -584,9 +709,72 @@ function initialize(rows, land, metadata, grid) {
 
   let hoveredCell = null;
   let hoveredCity = null;
+  let showCities = true;
   let globeMode = false;
   let globeRotation = [0, -15, 0];
   const hoverRenderers = [];
+  let mapView = {x: 0, y: 0, scale: 1};
+  let coordinatePulseFrame = null;
+  let coordinatePulseStrength = 0;
+  function pulseCoordinateSelection(cell, startedAt, latitude = null) {
+    if (coordinatePulseFrame !== null) cancelAnimationFrame(coordinatePulseFrame);
+    coordinatePulseStrength = 0;
+    document.querySelectorAll(".coordinate-selection-halo").forEach((path) => path.setAttribute("stroke-width", String(3 / Math.sqrt(mapView.scale))));
+    document.querySelectorAll(".map-band-selection").forEach((band) => band.setAttribute("fill-opacity", "0.1"));
+    const stillSelected = () => selectedCell === cell && (cell !== null || (latitude !== null && selectedLatitude === latitude));
+    let lastScroll = window.scrollY;
+    let stillSince = performance.now();
+    function waitForScroll(now) {
+      if (!stillSelected()) { coordinatePulseFrame = null; return; }
+      if (Math.abs(window.scrollY - lastScroll) > 1) { lastScroll = window.scrollY; stillSince = now; }
+      const target = globeMode ? element("globe-maps") : document.querySelector("#explorer > .maps");
+      const rect = target.getBoundingClientRect();
+      const visible = rect.top < window.innerHeight && rect.bottom > 0;
+      if (visible && now - stillSince >= 150 && now - startedAt >= 250) {
+        const pulseStart = now;
+        let lastGlobeDraw = 0;
+        function animatePulse(time) {
+          const progress = Math.min((time - pulseStart) / 1000, 1);
+          coordinatePulseStrength = stillSelected() ? Math.sin(Math.PI * progress) : 0;
+          document.querySelectorAll(".coordinate-selection-halo").forEach((path) => {
+            path.setAttribute("stroke-width", String((3 + 7 * coordinatePulseStrength) / Math.sqrt(mapView.scale)));
+          });
+          document.querySelectorAll(".map-band-selection").forEach((band) => band.setAttribute("fill-opacity", String(0.1 + 0.45 * coordinatePulseStrength)));
+          if (globeMode && (time - lastGlobeDraw >= 50 || progress === 1 || !stillSelected())) {
+            drawGlobes();
+            lastGlobeDraw = time;
+          }
+          if (progress < 1 && stillSelected()) coordinatePulseFrame = requestAnimationFrame(animatePulse);
+          else { coordinatePulseStrength = 0; coordinatePulseFrame = null; }
+        }
+        coordinatePulseFrame = requestAnimationFrame(animatePulse);
+      } else if (now - startedAt < 2500) coordinatePulseFrame = requestAnimationFrame(waitForScroll);
+      else coordinatePulseFrame = null;
+    }
+    coordinatePulseFrame = requestAnimationFrame(waitForScroll);
+  }
+  function applyMapView() {
+    const transform = `translate(${mapView.x * 100}%, ${mapView.y * 100}%) scale(${mapView.scale})`;
+    document.querySelectorAll(".map-frame canvas, .map-frame svg").forEach((node) => { node.style.transform = transform; });
+    d3.selectAll(".flat-city-marker").attr("transform", (city) =>
+      `translate(${mapProjection([city.lon, city.lat]).join(",")}) scale(${1 / mapView.scale})`);
+    d3.selectAll(".map-selection-pointer").attr("transform", function () {
+      return `translate(${this.dataset.x || 0},${this.dataset.y || 0}) scale(${1 / mapView.scale})`;
+    });
+    d3.selectAll(".coordinate-selection-halo").attr("stroke-width", (3 + 7 * coordinatePulseStrength) / Math.sqrt(mapView.scale));
+    d3.selectAll(".map-selected-outline").attr("stroke-width", 1.4 / Math.sqrt(mapView.scale));
+    d3.selectAll(".cell-hover-halo").attr("stroke-width", 4 / Math.sqrt(mapView.scale));
+    d3.selectAll(".cell-hover-outline").attr("stroke-width", 1.8 / Math.sqrt(mapView.scale));
+    document.querySelectorAll(".reset-map-zoom").forEach((button) => { button.disabled = mapView.scale === 1; });
+  }
+  function constrainMapView(x, y, scale) {
+    return {x: Math.max(1 - scale, Math.min(0, x)), y: Math.max(1 - scale, Math.min(0, y)), scale};
+  }
+  document.querySelectorAll(".reset-map-zoom").forEach((button) => button.addEventListener("click", () => {
+    mapView = {x: 0, y: 0, scale: 1};
+    showHover(null);
+    applyMapView();
+  }));
   function cellOutline(index) {
     const cell = cells[index];
     const points = [];
@@ -618,13 +806,27 @@ function initialize(rows, land, metadata, grid) {
     const globalComparison = Math.abs(difference) < 0.05
       ? "Within 0.1 °C of the second future's global average"
       : `${Math.abs(difference).toFixed(1)} °C ${difference >= 0 ? "above" : "below"} the second future's global average`;
-    tooltip.textContent = `${city ? city.name + "\n" : ""}${cellLabel(index)}\n${SCENARIOS[left]}: ${signed(gridAverage(left, index, year))}\n${SCENARIOS[right]}: ${signed(gridAverage(right, index, year))}\n${globalComparison}\nClick to select this 5° cell`;
+    const makeTooltipText = (tag, className, value) => {
+      const node = document.createElement(tag);
+      node.className = className;
+      node.textContent = value;
+      return node;
+    };
+    const title = makeTooltipText("div", "tooltip-title", city ? city.name : cellLabel(index));
+    const subtitle = city ? makeTooltipText("div", "tooltip-coordinate", cellLabel(index)) : null;
+    const scenarioRow = (scenario, className) => {
+      const row = makeTooltipText("div", `tooltip-row ${className}`, "");
+      row.style.setProperty("--scenario-color", SCENARIO_COLORS[scenario]);
+      row.append(makeTooltipText("span", "tooltip-scenario", SCENARIOS[scenario]), makeTooltipText("strong", "tooltip-value", signed(gridAverage(scenario, index, year))));
+      return row;
+    };
+    tooltip.replaceChildren(title, ...(subtitle ? [subtitle] : []), scenarioRow(left, "tooltip-first"), scenarioRow(right, "tooltip-second"), makeTooltipText("div", "tooltip-comparison", globalComparison), makeTooltipText("div", "tooltip-action", "Click to select this 5° cell"));
     if (event) {
       tooltip.style.left =
-        Math.max(8, Math.min(event.clientX + 14, window.innerWidth - 264)) +
+        Math.max(8, Math.min(event.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8)) +
         "px";
       tooltip.style.top =
-        Math.max(8, Math.min(event.clientY + 14, window.innerHeight - 145)) +
+        Math.max(8, Math.min(event.clientY + 14, window.innerHeight - tooltip.offsetHeight - 8)) +
         "px";
     }
   }
@@ -676,12 +878,14 @@ function initialize(rows, land, metadata, grid) {
       .attr("stroke-opacity", 0.75);
     const bandSelection = globe
       .append("rect")
+      .attr("class", "map-band-selection")
       .attr("x", 0)
       .attr("width", 560)
       .attr("fill", "#fff")
       .attr("fill-opacity", 0.1)
       .attr("stroke", "#302724")
-      .attr("stroke-width", 1.4);
+      .attr("stroke-width", 1.4)
+      .attr("vector-effect", "non-scaling-stroke");
     const hitArea = globe
       .append("rect")
       .attr("class", "map-hit")
@@ -691,7 +895,7 @@ function initialize(rows, land, metadata, grid) {
       .on("click", (event) => {
         const point = projection.invert(d3.pointer(event, svg.node()));
         if (point && Number.isFinite(point[0]) && Number.isFinite(point[1]))
-          selectCell(cellAt(point[1], point[0]));
+          selectCell(cellAt(point[1], point[0]), null, true);
       });
     hitArea.on("pointermove", (event) => {
       if (event.pointerType === "touch") return;
@@ -699,12 +903,21 @@ function initialize(rows, land, metadata, grid) {
       if (point && Number.isFinite(point[0]) && Number.isFinite(point[1]))
         showHover(cellAt(point[1], point[0]), event);
     });
+    const selectionHalo = globe.append("path")
+      .attr("class", "coordinate-selection-halo")
+      .attr("fill", "none").attr("stroke", "#fff").attr("stroke-width", 3)
+      .attr("vector-effect", "non-scaling-stroke").attr("pointer-events", "none");
+    const selectionOutline = globe.append("path")
+      .attr("class", "map-selected-outline")
+      .attr("fill", "none").attr("stroke", "#302724").attr("stroke-width", 1.4)
+      .attr("vector-effect", "non-scaling-stroke").attr("pointer-events", "none");
     const hoverHalo = globe
       .append("path")
       .attr("class", "cell-hover-halo")
       .attr("fill", "none")
       .attr("stroke", "#fff")
       .attr("stroke-width", 4)
+      .attr("vector-effect", "non-scaling-stroke")
       .attr("pointer-events", "none");
     const hoverOutline = globe
       .append("path")
@@ -713,6 +926,7 @@ function initialize(rows, land, metadata, grid) {
       .attr("fill-opacity", 0.25)
       .attr("stroke", "#612e20")
       .attr("stroke-width", 1.8)
+      .attr("vector-effect", "non-scaling-stroke")
       .attr("pointer-events", "none");
     hoverRenderers.push(() => {
       const outline = hoveredCell === null ? null : cellOutline(hoveredCell);
@@ -720,6 +934,7 @@ function initialize(rows, land, metadata, grid) {
       hoverOutline.attr("d", outline);
     });
     svg
+      .on("click", (event) => { if (event.target === svg.node()) clearLocation(); })
       .on("pointerleave", () => showHover(null))
       .on("pointermove", (event) => {
         if (event.target === svg.node()) showHover(null);
@@ -729,6 +944,7 @@ function initialize(rows, land, metadata, grid) {
       .selectAll("g")
       .data(cities)
       .join("g")
+      .attr("class", "flat-city-marker")
       .attr(
         "transform",
         (city) => `translate(${projection([city.lon, city.lat]).join(",")})`,
@@ -736,7 +952,7 @@ function initialize(rows, land, metadata, grid) {
       .style("cursor", "pointer")
       .on("click", (event, city) => {
         event.stopPropagation();
-        selectCell(city.cell, city);
+        selectCell(city.cell, city, true);
       })
       .on("pointermove", (event, city) => {
         if (event.pointerType !== "touch") showHover(city.cell, event, city);
@@ -822,6 +1038,12 @@ function initialize(rows, land, metadata, grid) {
       .attr("text-anchor", "middle")
       .attr("class", "coordinate-axis-title")
       .text("Longitude");
+    const selectionPointer = svg.append("g")
+      .attr("class", "map-selection-pointer")
+      .attr("pointer-events", "none");
+    const selectionPointerBox = selectionPointer.append("rect").attr("x", -95).attr("y", -9).attr("width", 86).attr("height", 18).attr("rx", 3);
+    const selectionPointerArrow = selectionPointer.append("path").attr("d", "M 0 0 L -7 -4 L -7 4 Z");
+    const selectionPointerText = selectionPointer.append("text").attr("x", -90).attr("y", 3.5);
     return (scenario) => {
       const frame = smoothed[scenario].subarray(
         (year - 2015) * cellCount,
@@ -846,33 +1068,84 @@ function initialize(rows, land, metadata, grid) {
         image.data[imageIndex + 3] = 255;
       }
       context.putImageData(image, 0, 0);
-      if (selectedCell !== null) {
-        const shape = new Path2D(cellOutline(selectedCell));
-        context.strokeStyle = "#fff";
-        context.lineWidth = 3;
-        context.stroke(shape);
-        context.strokeStyle = "#302724";
-        context.lineWidth = 1.4;
-        context.stroke(shape);
-      }
-      bandSelection.attr("display", selectedCell === null ? null : "none");
-      const top = projection([0, selectedLatitude + 2.5])[1];
+      const selectedShape = selectedCell === null ? null : cellOutline(selectedCell);
+      selectionHalo.attr("d", selectedShape);
+      selectionOutline.attr("d", selectedShape);
+      const hasSelection = selectedCell !== null || selectedLatitude !== null;
+      bandSelection.attr("display", selectedCell === null && hasSelection ? null : "none");
+      const top = projection([0, (selectedLatitude ?? 0) + 2.5])[1];
       bandSelection
         .attr("y", top)
-        .attr("height", projection([0, selectedLatitude - 2.5])[1] - top);
+        .attr("height", projection([0, (selectedLatitude ?? 0) - 2.5])[1] - top);
+      const selectedLat = selectedCell === null ? (selectedLatitude ?? 0) : cells[selectedCell].lat;
+      const [pointX, pointY] = projection([selectedCell === null ? -180 : cells[selectedCell].lon, selectedLat]);
+      const labelOnRight = selectedCell === null || pointX <= 460;
+      selectionPointerBox.attr("x", labelOnRight ? 9 : -95);
+      selectionPointerArrow.attr("d", labelOnRight ? "M 0 0 L 7 -4 L 7 4 Z" : "M 0 0 L -7 -4 L -7 4 Z");
+      selectionPointerText.attr("x", labelOnRight ? 14 : -90);
+      const pointerX = pointX + (labelOnRight ? 4 : -4);
+      const pointerY = Math.max(18, Math.min(260, pointY));
+      selectionPointer.attr("data-x", pointerX).attr("data-y", pointerY)
+        .attr("transform", `translate(${pointerX},${pointerY}) scale(${1 / mapView.scale})`);
+      selectionPointer.attr("display", hasSelection ? null : "none");
+      selectionPointerText.text(selectedCell === null ? `${bandLabel(selectedLatitude)} band` : `${coordinateLabel(selectedLat, "N", "S")} cell`);
       dots
         .attr("fill", (city) => (city === selectedCity ? "#302724" : "#fff"))
         .attr("stroke", (city) => (city === selectedCity ? "#fff" : "#302724"))
         .attr("r", (city) => (city === selectedCity ? 4.5 : 3));
       svg.attr(
         "aria-label",
-        `${SCENARIOS[scenario]}, ${year}. ${selectedCell === null ? bandLabel(selectedLatitude) + " band" : cellLabel(selectedCell)} warming ${signed(selectedValue(scenario, year))}. Use city, latitude, and longitude controls to select a location.`,
+        `${SCENARIOS[scenario]}, ${year}. ${hasSelection ? (selectedCell === null ? bandLabel(selectedLatitude) + " band" : cellLabel(selectedCell)) + " warming " + signed(selectedValue(scenario, year)) : "No location selected"}. Use city, latitude, and longitude controls to select a location.`,
       );
     };
   }
 
   const drawLeftMap = makeMap("map-left");
   const drawRightMap = makeMap("map-right");
+  for (const id of ["map-left", "map-right"]) {
+    const svg = element(id);
+    const frame = svg.parentElement;
+    let drag = null;
+    let suppressClick = false;
+    svg.addEventListener("wheel", (event) => {
+      const [x, y] = d3.pointer(event, svg);
+      const pixelX = Math.floor(x * 2), pixelY = Math.floor(y * 2);
+      if (pixelX < 0 || pixelX >= rasterWidth || pixelY < 0 || pixelY >= rasterHeight || pixelCells[pixelY * rasterWidth + pixelX] < 0) return;
+      event.preventDefault();
+      const rect = frame.getBoundingClientRect();
+      const px = (event.clientX - rect.left) / rect.width;
+      const py = (event.clientY - rect.top) / rect.height;
+      const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * 300 : event.deltaY;
+      const scale = Math.max(1, Math.min(4, mapView.scale * Math.exp(-Math.max(-200, Math.min(200, delta)) * 0.002)));
+      const ratio = scale / mapView.scale;
+      mapView = constrainMapView(px - (px - mapView.x) * ratio, py - (py - mapView.y) * ratio, scale);
+      showHover(null);
+      applyMapView();
+    }, {passive: false});
+    svg.addEventListener("pointerdown", (event) => {
+      suppressClick = false;
+      if (event.button !== 0 || mapView.scale === 1) return;
+      drag = {x: event.clientX, y: event.clientY, view: {...mapView}, moved: false};
+    });
+    svg.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) <= 4) return;
+      if (!drag.moved) { drag.moved = true; svg.setPointerCapture(event.pointerId); showHover(null); }
+      const rect = frame.getBoundingClientRect();
+      mapView = constrainMapView(drag.view.x + dx / rect.width, drag.view.y + dy / rect.height, drag.view.scale);
+      applyMapView();
+    });
+    svg.addEventListener("pointerup", () => { if (drag?.moved) suppressClick = true; drag = null; });
+    svg.addEventListener("pointercancel", () => { drag = null; });
+    svg.addEventListener("click", (event) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
+  applyMapView();
   const globeProjection = d3.geoOrthographic().scale(137).translate([280, 150]).clipAngle(90);
   let globeZoom = 1;
   let globeInteracting = false;
@@ -891,6 +1164,38 @@ function initialize(rows, land, metadata, grid) {
   const cellGraticule = d3.geoGraticule().step([5, 5]).precision(2.5)();
   let globeOverlayDirty = true;
   let globeFrameRequest = null;
+  let globeFlightFrame = null;
+  function cancelGlobeFlight() {
+    if (globeFlightFrame !== null) cancelAnimationFrame(globeFlightFrame);
+    globeFlightFrame = null;
+    globeInteracting = false;
+  }
+  function flyGlobeTo(longitude, latitude) {
+    const startRotation = [...globeRotation];
+    const startZoom = globeZoom;
+    const targetLongitude = -longitude;
+    const longitudeDelta = ((targetLongitude - startRotation[0] + 540) % 360 + 360) % 360 - 180;
+    let startTime = null;
+    clearTimeout(globeSettleTimer);
+    globeInteracting = true;
+    function frame(time) {
+      if (startTime === null) startTime = time;
+      const progress = Math.min((time - startTime) / 900, 1);
+      const eased = progress * progress * (3 - 2 * progress);
+      globeRotation = [startRotation[0] + longitudeDelta * eased, startRotation[1] + (-latitude - startRotation[1]) * eased, 0];
+      globeZoom = startZoom + (1 - startZoom) * eased;
+      updateGlobePixels();
+      drawGlobes();
+      if (progress < 1) globeFlightFrame = requestAnimationFrame(frame);
+      else {
+        globeFlightFrame = null;
+        globeInteracting = false;
+        globeOverlayDirty = true;
+        drawGlobes();
+      }
+    }
+    globeFlightFrame = requestAnimationFrame(frame);
+  }
   function updateGlobePixels() {
     globeProjection.rotate(globeRotation).scale(137 * globeZoom);
     globeOverlayDirty = true;
@@ -914,10 +1219,11 @@ function initialize(rows, land, metadata, grid) {
       if (cell < 0) continue;
       const p = Math.max(0, Math.min(palette.length / 4 - 1, Math.round((frame[cell] - colorMinimum) * 100))) * 4;
       const offset = i * 4;
-      const inBand = selectedCell === null && Math.abs(cells[cell].lat - selectedLatitude) < 0.01;
-      image.data[offset] = inBand ? Math.round(palette[p] * 0.70 + 255 * 0.30) : palette[p];
-      image.data[offset + 1] = inBand ? Math.round(palette[p + 1] * 0.70 + 255 * 0.30) : palette[p + 1];
-      image.data[offset + 2] = inBand ? Math.round(palette[p + 2] * 0.70 + 255 * 0.30) : palette[p + 2];
+      const inBand = selectedCell === null && selectedLatitude !== null && Math.abs(cells[cell].lat - selectedLatitude) < 0.01;
+      const bandHighlight = 0.30 + 0.35 * coordinatePulseStrength;
+      image.data[offset] = inBand ? Math.round(palette[p] * (1 - bandHighlight) + 255 * bandHighlight) : palette[p];
+      image.data[offset + 1] = inBand ? Math.round(palette[p + 1] * (1 - bandHighlight) + 255 * bandHighlight) : palette[p + 1];
+      image.data[offset + 2] = inBand ? Math.round(palette[p + 2] * (1 - bandHighlight) + 255 * bandHighlight) : palette[p + 2];
       image.data[offset + 3] = 255;
     }
     globeRasterContext.putImageData(image, 0, 0);
@@ -948,11 +1254,11 @@ function initialize(rows, land, metadata, grid) {
         ctx.fillStyle = "#302724"; ctx.fillText(text, labelX, y - 5);
       }
     };
-    for (const city of cities) addLabel([city.lon, city.lat], city.short, city === selectedCity, globeZoom >= 1.5 || city === hoveredCity);
+    if (showCities) for (const city of cities) addLabel([city.lon, city.lat], city.short, city === selectedCity, globeZoom >= 1.5 || city === hoveredCity);
     globeOverlayDirty = false;
     }
     ctx.drawImage(globeOverlay, 0, 0);
-    if (selectedCell === null) {
+    if (selectedCell === null && selectedLatitude !== null) {
       const path = d3.geoPath(globeProjection, ctx);
       for (const latitude of [selectedLatitude - 2.5, selectedLatitude + 2.5]) {
         const line = {type: "LineString", coordinates: d3.range(-180, 181, 2).map((longitude) => [longitude, latitude])};
@@ -971,12 +1277,53 @@ function initialize(rows, land, metadata, grid) {
         ctx.strokeStyle = "#612e20"; ctx.lineWidth = 1.4; ctx.stroke();
       }
     }
+    if (coordinatePulseStrength > 0 && selectedCell !== null) {
+      const c = cells[selectedCell];
+      if (d3.geoDistance([c.lon, c.lat], [-globeRotation[0], -globeRotation[1]]) < Math.PI / 2) {
+        const boundary = {type: "LineString", coordinates: [[c.west,c.south],[c.east,c.south],[c.east,c.north],[c.west,c.north],[c.west,c.south]]};
+        ctx.beginPath(); d3.geoPath(globeProjection, ctx)(boundary);
+        ctx.strokeStyle = `rgba(255,255,255,${0.65 * coordinatePulseStrength})`;
+        ctx.lineWidth = 3 + 7 * coordinatePulseStrength; ctx.stroke();
+      }
+    }
+    if (selectedCell !== null || selectedLatitude !== null) {
+      const point = selectedCell === null ? [-globeRotation[0], selectedLatitude] : [cells[selectedCell].lon, cells[selectedCell].lat];
+      if (d3.geoDistance(point, [-globeRotation[0], -globeRotation[1]]) < Math.PI / 2) {
+        const [x, y] = globeProjection(point);
+        if (x >= 8 && x <= 552 && y >= 8 && y <= 292) {
+          const label = selectedCell === null ? `${bandLabel(selectedLatitude)} band` : `${coordinateLabel(cells[selectedCell].lat, "N", "S")} cell`;
+          ctx.font = "600 11px system-ui";
+          const width = ctx.measureText(label).width + 12;
+          const labelX = Math.max(4, Math.min(556 - width, x + 12));
+          const labelY = Math.max(4, Math.min(276, y - 24));
+          ctx.fillStyle = "#fffaf6"; ctx.fillRect(labelX, labelY, width, 19);
+          ctx.strokeStyle = "#a67f6e"; ctx.lineWidth = 0.8; ctx.strokeRect(labelX, labelY, width, 19);
+          ctx.fillStyle = "#302724"; ctx.fillText(label, labelX + 6, labelY + 13);
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 7, y - 2); ctx.lineTo(x + 2, y - 7); ctx.closePath(); ctx.fillStyle = "#793c2c"; ctx.fill();
+        }
+      }
+    }
   }
   function drawGlobes() {
+    updateGlobeResetButtons();
     if (!globeMode) return;
     renderGlobe("left", element("scenario-left").value);
     renderGlobe("right", element("scenario-right").value);
   }
+  function updateGlobeResetButtons() {
+    const longitude = ((globeRotation[0] % 360) + 360) % 360;
+    const atDefault = globeZoom === 1 && Math.min(longitude, 360 - longitude) < 0.01 && Math.abs(globeRotation[1] + 15) < 0.01;
+    document.querySelectorAll(".reset-globe").forEach((button) => { button.disabled = atDefault; });
+  }
+  document.querySelectorAll(".reset-globe").forEach((button) => button.addEventListener("click", () => {
+    cancelGlobeFlight();
+    clearTimeout(globeSettleTimer);
+    globeRotation = [0, -15, 0];
+    globeZoom = 1;
+    showHover(null);
+    updateGlobePixels();
+    drawGlobes();
+  }));
   function scheduleGlobeRotation() {
     if (globeFrameRequest !== null) return;
     globeFrameRequest = requestAnimationFrame(() => {
@@ -1003,6 +1350,7 @@ function initialize(rows, land, metadata, grid) {
     return globeProjection.invert([x, y]);
   }
   function cityAtGlobePointer(event, canvas) {
+    if (!showCities) return null;
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) * 560 / rect.width;
     const y = (event.clientY - rect.top) * 300 / rect.height;
@@ -1016,7 +1364,8 @@ function initialize(rows, land, metadata, grid) {
     const canvas = element(`globe-${side}`);
     let start = null, moved = false;
     canvas.addEventListener("pointerdown", (event) => {
-      if (!globePoint(event, canvas)) return;
+      if (!globePoint(event, canvas)) { clearLocation(); return; }
+      cancelGlobeFlight();
       start = [event.clientX, event.clientY, ...globeRotation]; moved = false;
       canvas.setPointerCapture(event.pointerId);
     });
@@ -1064,18 +1413,28 @@ function initialize(rows, land, metadata, grid) {
     });
   }
   function setGlobeView(enabled) {
+    cancelGlobeFlight();
     globeMode = enabled;
     document.querySelector("#explorer > .maps").hidden = enabled;
     element("globe-maps").hidden = !enabled;
     element("flat-view").setAttribute("aria-pressed", String(!enabled));
     element("globe-view").setAttribute("aria-pressed", String(enabled));
-    element("view-help").textContent = enabled ? "Drag to rotate; scroll over a globe to zoom. Click to select a cell. Keyboard: +, −, 0 to reset." : "Hover to compare a cell; click to select it.";
+    element("view-help").textContent = enabled ? "Drag to rotate; scroll over a globe to zoom. Click to select a cell. Keyboard: +, −, 0 to reset." : "Scroll over a map to zoom; drag to pan. Click a cell to select it.";
     showHover(null);
     if (enabled) { updateGlobePixels(); drawGlobes(); }
   }
   element("flat-view").addEventListener("click", () => setGlobeView(false));
   element("globe-view").addEventListener("click", () => setGlobeView(true));
+  document.querySelectorAll(".show-cities").forEach((toggle) => toggle.addEventListener("change", (event) => {
+    showCities = event.target.checked;
+    document.querySelectorAll(".show-cities").forEach((control) => { control.checked = showCities; });
+    showHover(null);
+    d3.selectAll(".flat-city-marker").attr("display", showCities ? null : "none");
+    globeOverlayDirty = true;
+    drawGlobes();
+  }));
   function changeGlobeZoom(nextZoom) {
+    cancelGlobeFlight();
     globeZoom = Math.max(1, Math.min(4, nextZoom));
     markGlobeInteraction();
     scheduleGlobeRotation();
@@ -1208,6 +1567,18 @@ function initialize(rows, land, metadata, grid) {
       .x((point) => x(point.year))
       .y((point) => y(point.value));
     return (first, second, reference = []) => {
+      if (id === "trend") {
+        const firstColor = SCENARIO_COLORS[element("scenario-left").value];
+        const secondColor = SCENARIO_COLORS[element("scenario-right").value];
+        firstPath.attr("stroke", firstColor);
+        secondPath.attr("stroke", secondColor);
+        if (playedPaths) {
+          playedPaths[1].attr("stroke", firstColor);
+          playedPaths[2].attr("stroke", secondColor);
+        }
+        firstDot.attr("fill", firstColor);
+        secondDot.attr("fill", secondColor);
+      }
       const width = Math.max(320, Math.min(1100, svg.node().clientWidth));
       svg.attr("viewBox", `0 0 ${width} ${height}`);
       x.range([margin.left, width - margin.right]);
@@ -1296,9 +1667,16 @@ function initialize(rows, land, metadata, grid) {
       element("scenario-left").value,
       element("scenario-right").value,
     ];
-    const values = scenarios.map((scenario) => selectedValue(scenario, year));
-    element("north-insight").textContent =
-      `Under ${SCENARIOS[scenarios[1]]}, the 85-90°N band warms by ${signed(average(scenarios[1], 87.5, year))} in ${Math.max(2015, year - 2)}-${Math.min(2100, year + 2)}. The gridded map also shows variation within this band.`;
+    const hasSelection = selectedCell !== null || selectedLatitude !== null;
+    const values = hasSelection ? scenarios.map((scenario) => selectedValue(scenario, year)) : [0, 0];
+    const northWarming = average(scenarios[1], 87.5, year);
+    const northGlobal = globalAverage(scenarios[1], year);
+    const northDifference = northWarming - northGlobal;
+    const northComparison = Math.abs(northDifference) < 0.05
+      ? "within 0.1 °C of the global average"
+      : `${Math.abs(northDifference).toFixed(1)} °C ${northDifference > 0 ? "above" : "below"} the global average`;
+    setScenarioText(element("north-insight"),
+      `Under ${SCENARIOS[scenarios[1]]}, the 85-90°N band warms by ${signed(northWarming)} in ${Math.max(2015, year - 2)}-${Math.min(2100, year + 2)}, compared with ${signed(northGlobal)} globally. That's ${northComparison}.`);
     element("south-insight").textContent =
       `In the same scenario and time window, the 55-60°S band warms by ${signed(average(scenarios[1], -57.5, year))}. The global average combines these different experiences.`;
     element("year-label").value = year;
@@ -1311,42 +1689,51 @@ function initialize(rows, land, metadata, grid) {
     element("trend-prompt").textContent = trendRevealed
       ? `Showing the selected location’s warming through ${year}.`
       : "Press Play to see this location’s future unfold from 2015, or show the full timeline.";
+    if (!hasSelection) element("trend-prompt").textContent = "Select a city, grid cell, or latitude band to see its warming over time.";
+    element("trend").style.visibility = hasSelection ? "" : "hidden";
+    element("trend-key").style.visibility = hasSelection ? "" : "hidden";
+    element("trend-play").disabled = !hasSelection;
+    element("trend-show-full").disabled = !hasSelection;
     updatePlaybackButtons();
     element("latitude").value =
-      selectedCell === null ? String(selectedLatitude) : "";
+      selectedCell === null && hasSelection ? String(selectedLatitude) : "";
     if (selectedCell !== null && ![element("point-lat"), element("point-lon")].includes(document.activeElement)) {
       element("point-lat").value = cells[selectedCell].lat;
       element("point-lon").value = cells[selectedCell].lon;
     }
-    element("location-name").textContent = selectedCity
+    element("location-name").textContent = !hasSelection ? "No location selected" : selectedCity
       ? `Grid cell: ${selectedCity.name}`
       : selectedCell === null
         ? `Latitude-band average: ${bandLabel(selectedLatitude)}`
         : `Grid cell ${cellLabel(selectedCell)}`;
-    element("selection-type-note").textContent = selectedCell === null
+    element("selection-type-note").textContent = !hasSelection ? "Choose a city, grid cell, or latitude band." : selectedCell === null
       ? "This average spans all longitudes within the selected band."
       : "This value represents one 5° grid cell, not an entire latitude band.";
     scenarios.forEach((scenario, index) => {
       const side = index === 0 ? "left" : "right";
+      const scenarioColor = SCENARIO_COLORS[scenario];
+      for (const id of [`scenario-${side}`, `globe-scenario-${side}`])
+        element(id).style.setProperty("--scenario-color", scenarioColor);
+      element(`selected-label-${side}`).parentElement.style.setProperty("--scenario-color", scenarioColor);
       const global = globalAverage(scenario, year);
       const difference = values[index] - global;
       element(`global-${side}`).textContent = signed(global);
       element(`globe-global-${side}`).textContent = signed(global);
       element(`globe-scenario-${side}`).value = scenario;
-      element(`globe-${side}`).setAttribute("aria-label", `${SCENARIOS[scenario]}, ${year}. ${selectedCell === null ? bandLabel(selectedLatitude) + " band" : cellLabel(selectedCell) + " grid cell"}, warming ${signed(values[index])}. Use city or coordinate controls to select a location; use plus and minus to zoom.`);
+      element(`globe-${side}`).setAttribute("aria-label", `${SCENARIOS[scenario]}, ${year}. ${hasSelection ? (selectedCell === null ? bandLabel(selectedLatitude) + " band" : cellLabel(selectedCell) + " grid cell") + ", warming " + signed(values[index]) : "No location selected"}. Use city or coordinate controls to select a location; use plus and minus to zoom.`);
       element(`selected-label-${side}`).textContent = SCENARIOS[scenario];
-      element(`selected-${side}`).textContent = signed(values[index]);
+      element(`selected-${side}`).textContent = hasSelection ? signed(values[index]) : "-";
       element(`relative-${side}`).textContent =
-        Math.abs(difference) < 0.05
+        !hasSelection ? "Select a location" : Math.abs(difference) < 0.05
           ? "Within 0.1 °C of the global average"
           : `${Math.abs(difference).toFixed(1)} °C ${difference >= 0 ? "above" : "below"} the global average`;
     });
     const comparison =
-      Math.abs(values[1] - values[0]) < 0.05
+      !hasSelection ? "" : Math.abs(values[1] - values[0]) < 0.05
         ? "The two futures are within 0.1 °C of each other in this time window."
         : `The second future projects ${Math.abs(values[1] - values[0]).toFixed(1)} °C ${values[1] >= values[0] ? "more" : "less"} warming than the first in this time window.`;
     const locationDescription =
-      selectedCell === null
+      !hasSelection ? "Select a location to compare the two futures." : selectedCell === null
         ? `Area-weighted mean across all longitudes in the ${bandLabel(selectedLatitude)} band.`
         : selectedCity
           ? selectedCity.sharedCell
@@ -1356,7 +1743,7 @@ function initialize(rows, land, metadata, grid) {
     element("selection-summary").textContent =
       `${locationDescription} ${comparison}`;
     element("trend-heading").textContent =
-      selectedCell === null
+      !hasSelection ? "Follow a location through the century" : selectedCell === null
         ? `Follow the ${bandLabel(selectedLatitude)} band through the century`
         : selectedCity
           ? `Follow ${selectedCity.short}'s sampled grid cell through the century`
@@ -1370,6 +1757,7 @@ function initialize(rows, land, metadata, grid) {
           ? "line-swatch reference-line"
           : `line-swatch ${index === 0 ? "first-line" : "second-line"}`,
       )
+      .style("color", (scenario, index) => index === 2 ? null : SCENARIO_COLORS[scenario])
       .text((scenario, index) =>
         index === 2
           ? `Global average · ${SCENARIOS[scenarios[1]].split(" · ")[0]}`
@@ -1379,7 +1767,7 @@ function initialize(rows, land, metadata, grid) {
     drawRightMap(scenarios[1]);
     drawGlobes();
     if (hoveredCell !== null) showHover(hoveredCell, undefined, hoveredCity);
-    drawTrend(
+    if (hasSelection) drawTrend(
       years.map((currentYear) => ({
         year: currentYear,
         value: selectedValue(scenarios[0], currentYear),
@@ -1391,12 +1779,12 @@ function initialize(rows, land, metadata, grid) {
       globalSeries.find((entry) => entry.scenario === scenarios[1]).points,
     );
     const { fast, slow } = extrema[scenarios[1]];
-    element("gap-explanation").textContent =
-      `Under ${SCENARIOS[scenarios[1]]}, the ${bandLabel(fast)} band has the most warming and the ${bandLabel(slow)} band has the least, ranked by their 2081-2100 averages. These two bands remain fixed as you move through time. Their difference in the current window is ${(average(scenarios[1], fast, year) - average(scenarios[1], slow, year)).toFixed(1)} °C.`;
+    setScenarioText(element("gap-explanation"),
+      `Under ${SCENARIOS[scenarios[1]]}, the ${bandLabel(fast)} band has the most warming and the ${bandLabel(slow)} band has the least, ranked by their 2081-2100 averages. These two bands remain fixed as you move through time. Their difference in the current window is ${(average(scenarios[1], fast, year) - average(scenarios[1], slow, year)).toFixed(1)} °C.`);
     drawGap(series(scenarios[1], fast), series(scenarios[1], slow));
     d3.select("#trend").attr(
       "aria-label",
-      trendRevealed
+      !hasSelection ? "No location selected. Choose a city, grid cell, or latitude band." : trendRevealed
         ? `${selectedCell === null ? bandLabel(selectedLatitude) + " band" : cellLabel(selectedCell) + " grid cell"} warming from 2015 to ${year}. In the current window, ${SCENARIOS[scenarios[0]]}: ${signed(values[0])}; ${SCENARIOS[scenarios[1]]}: ${signed(values[1])}.`
         : "Trend chart ready. Press Play to reveal the selected location’s warming from 2015, or choose Show full timeline.",
     );
@@ -1465,15 +1853,31 @@ function initialize(rows, land, metadata, grid) {
   );
   element("north-focus").addEventListener("click", () => selectLocation(87.5));
   element("south-focus").addEventListener("click", () => selectLocation(-57.5));
-  element("fastest").addEventListener("click", () =>
-    selectLocation(extrema[element("scenario-right").value].fast),
-  );
-  element("slowest").addEventListener("click", () =>
-    selectLocation(extrema[element("scenario-right").value].slow),
-  );
-  element("tropics").addEventListener("click", () =>
-    selectCell(cities[4].cell, cities[4]),
-  );
+  function showSelectionOnMaps() {
+    if (mapView.scale > 1) {
+      if (selectedCell === null) mapView = {x: 0, y: 0, scale: 1};
+      else {
+        const [x, y] = mapProjection([cells[selectedCell].lon, cells[selectedCell].lat]);
+        mapView = constrainMapView(0.5 - mapView.scale * x / 560, 0.5 - mapView.scale * y / 300, mapView.scale);
+      }
+      applyMapView();
+    }
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelector("#explorer > .time-controls").scrollIntoView({behavior: reducedMotion ? "instant" : "smooth", block: "start"});
+    if (!reducedMotion) pulseCoordinateSelection(selectedCell, performance.now(), selectedLatitude);
+  }
+  element("fastest").addEventListener("click", () => {
+    selectLocation(extrema[element("scenario-right").value].fast);
+    showSelectionOnMaps();
+  });
+  element("slowest").addEventListener("click", () => {
+    selectLocation(extrema[element("scenario-right").value].slow);
+    showSelectionOnMaps();
+  });
+  element("tropics").addEventListener("click", () => {
+    selectCell(cities[4].cell, cities[4], true);
+    showSelectionOnMaps();
+  });
   element("coordinate-form").addEventListener("submit", (event) => {
     event.preventDefault();
     showHover(null);
@@ -1486,8 +1890,11 @@ function initialize(rows, land, metadata, grid) {
       latitude <= 90 &&
       longitude >= -180 &&
       longitude <= 180
-    )
-      selectCell(cellAt(latitude, longitude));
+    ) {
+      const cell = cellAt(latitude, longitude);
+      selectCell(cell, null, true);
+      showSelectionOnMaps();
+    }
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopPlayback();
@@ -1548,6 +1955,91 @@ function initialize(rows, land, metadata, grid) {
     .forEach((control) => {
       control.disabled = false;
     });
+  applyMapView();
+  updateGlobeResetButtons();
 }
 
+function setupScrollReveals() {
+  if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const targets = document.querySelectorAll([
+    ".story-context-copy",
+    ".story-context-art",
+    ".story-copy",
+    ".global-figure",
+    "#explorer > .eyebrow",
+    "#explorer .section-heading",
+    "#explorer > .data-note",
+    "#explorer > .story-cue",
+    "#explorer > .time-controls",
+    ".explorer-controls",
+    "#hover-readout",
+    ".map-panel",
+    ".map-insights article",
+    ".selection-panel",
+    "#trend-section > .eyebrow",
+    "#trend-heading",
+    "#trend-section > p:not(.eyebrow)",
+    ".trend-time-controls",
+    "#trend-key",
+    "#trend",
+    "#gap-details > summary",
+    "#gap-details > p",
+    "#gap-details > .line-key",
+    "#gap",
+    ".takeaway .eyebrow",
+    ".takeaway h2",
+    ".takeaway p:not(.eyebrow)",
+    ".methods h2",
+    ".methods p"
+  ].join(", "));
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.remove("is-reveal-pending");
+      entry.target.classList.remove("background-reveal-pending");
+      observer.unobserve(entry.target);
+    });
+  }, {threshold: 0.05});
+
+  targets.forEach((target) => {
+    const bounds = target.getBoundingClientRect();
+    if (bounds.height > 0 && bounds.width > 0 && bounds.top < window.innerHeight && bounds.bottom > 0) return;
+    target.classList.add("scroll-reveal", "is-reveal-pending");
+    observer.observe(target);
+  });
+
+  const takeaway = document.querySelector(".takeaway");
+  if (takeaway) {
+    const bounds = takeaway.getBoundingClientRect();
+    if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) {
+      takeaway.classList.add("background-reveal-pending");
+      observer.observe(takeaway);
+    }
+  }
+
+  document.addEventListener("focusin", (event) => {
+    const target = event.target.closest(".scroll-reveal.is-reveal-pending");
+    if (!target) return;
+    target.classList.remove("is-reveal-pending");
+    observer.unobserve(target);
+  });
+}
+
+function setupTakeawayLines() {
+  const lines = document.querySelector(".takeaway-lines");
+  if (!lines || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  lines.classList.add("takeaway-lines-waiting");
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    lines.classList.remove("takeaway-lines-waiting");
+    lines.classList.add("takeaway-lines-playing");
+    observer.disconnect();
+  }, {threshold: 0.15});
+  observer.observe(lines);
+}
+
+setupScrollReveals();
+setupTakeawayLines();
 start();

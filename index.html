@@ -8,10 +8,10 @@
       content="Explore how projected warming differs across regions, latitude bands, and emissions scenarios using CMIP6 climate models."
     />
     <title>What the Global Average Hides</title>
-    <link rel="stylesheet" href="style.css?v=grid-globe33" />
+    <link rel="stylesheet" href="style.css?v=grid-globe65" />
     <script defer src="https://cdn.jsdelivr.net/npm/d3@7"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
-    <script defer src="main.js?v=grid-globe80"></script>
+    <script defer src="main.js?v=grid-globe134"></script>
   </head>
   <body>
     <main>
@@ -23,6 +23,9 @@
         </div>
       </nav>
       <header class="intro">
+        <svg class="intro-temperature-line" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path id="intro-line-path" class="intro-line" pathLength="1" d="M -20 442 L 55 428 L 98 436 L 155 408 L 208 418 L 264 385 L 315 397 L 366 360 L 415 373 L 463 337 L 515 349 L 563 310 L 613 325 L 662 281 L 711 292 L 755 248 L 805 263 L 854 213 L 899 225 L 943 175 L 990 187 L 1035 136 L 1080 149 L 1123 93 L 1160 60" />
+        </svg>
         <p class="eyebrow">CMIP6 climate projections · 2015-2100</p>
         <h1>What the Global<br />Average Hides</h1>
         <p class="lede">
@@ -60,6 +63,7 @@
         </div>
       </section>
 
+      <div class="story-transition" aria-hidden="true"><span></span><span></span><span></span></div>
       <section
         id="global-story"
         class="global-story"
@@ -70,11 +74,11 @@
           <h2 id="global-heading">One number.<br />Three possible paths.</h2>
           <p>
             Each line shows how the planet's average temperature may change
-            under a different emissions scenario, compared with 1995–2014.
+            under a different emissions scenario, compared with 1995-2014.
           </p>
           <p>
             By the end of the century, the paths diverge. The gap shows why
-            emissions choices matter—but a global average tells only part of
+            emissions choices matter - but a global average tells only part of
             the story.
           </p>
           <p id="global-story-insight" class="story-observation">Loading the end-of-century comparison…</p>
@@ -99,6 +103,7 @@
         </figure>
       </section>
 
+      <div class="story-transition" aria-hidden="true"><span></span><span></span><span></span></div>
       <section id="explorer" aria-labelledby="map-heading">
         <p class="eyebrow section-kicker">02 · The geographic view</p>
         <div class="section-heading">
@@ -112,10 +117,10 @@
           </div>
         </div>
         <p class="data-note">
-          Colors show projected warming on a 5° latitude-by-longitude grid,
+          <strong>Reading the map</strong> · Colors show projected warming on a 5° latitude-by-longitude grid,
           averaged across three climate models. The grid shows broad geographic
           differences; coastal cells can include both land and ocean. Values
-          are relative to 1995–2014.
+          are relative to 1995-2014.
         </p>
         <p class="story-cue"><strong>Explore the contrast</strong> · Choose a city or click a grid cell. Compare the two futures side by side, then follow your selection through time below.</p>
         <div class="time-controls">
@@ -140,7 +145,7 @@
             <div class="view-controls" role="group" aria-label="Map view">
               <button type="button" id="flat-view" aria-pressed="true">Flat map</button>
               <button type="button" id="globe-view" aria-pressed="false">Globe</button>
-              <span id="view-help">Hover to compare a cell; click to select it.</span>
+              <span id="view-help">Scroll over a map to zoom; drag to pan. Click a cell to select it.</span>
             </div>
           </div>
           <div class="city-control">
@@ -150,6 +155,7 @@
               <div class="city-popup">
                 <label class="city-search-label" for="city-search">Search cities</label>
                 <input id="city-search" type="search" placeholder="Search cities" autocomplete="off" disabled />
+                <label class="city-sort-label" for="city-sort">Sort by <select id="city-sort"><option value="city">City</option><option value="country">Country</option></select></label>
                 <div id="city-options" class="city-options" aria-label="Cities"></div>
                 <p id="city-no-results" class="city-no-results" hidden>No cities found.</p>
               </div>
@@ -159,8 +165,8 @@
         <p id="hover-readout" class="hover-readout" aria-live="off">Hover over a location to compare its warming across both futures.</p>
         <div class="maps">
           <article class="map-panel" aria-label="First scenario">
-            <label for="scenario-left">First future</label
-            ><select id="scenario-left" disabled></select>
+            <label for="scenario-left">First future</label>
+            <div class="map-scenario-row"><select id="scenario-left" disabled></select><label class="city-visibility"><input class="show-cities" type="checkbox" checked /> Show cities</label><button class="reset-map-zoom" type="button" disabled>Reset map</button></div>
             <p class="global-stat">
               <span id="global-left">-</span><span>global average</span>
             </p>
@@ -175,8 +181,8 @@
             </div>
           </article>
           <article class="map-panel" aria-label="Second scenario">
-            <label for="scenario-right">Second future</label
-            ><select id="scenario-right" disabled></select>
+            <label for="scenario-right">Second future</label>
+            <div class="map-scenario-row"><select id="scenario-right" disabled></select><label class="city-visibility"><input class="show-cities" type="checkbox" checked /> Show cities</label><button class="reset-map-zoom" type="button" disabled>Reset map</button></div>
             <p class="global-stat">
               <span id="global-right">-</span><span>global average</span>
             </p>
@@ -193,12 +199,12 @@
         </div>
         <div id="globe-maps" class="maps" hidden>
           <article class="map-panel" aria-label="First scenario globe">
-            <label for="globe-scenario-left">First future</label><select id="globe-scenario-left" disabled></select>
+            <label for="globe-scenario-left">First future</label><div class="map-scenario-row"><select id="globe-scenario-left" disabled></select><label class="city-visibility"><input class="show-cities" type="checkbox" checked /> Show cities</label><button class="reset-globe" type="button" disabled>Reset globe</button></div>
             <p class="global-stat"><span id="globe-global-left">-</span><span>global average</span></p>
             <canvas id="globe-left" class="globe-canvas" width="560" height="300" tabindex="0" aria-label="First scenario globe. Use plus and minus to zoom."></canvas>
           </article>
           <article class="map-panel" aria-label="Second scenario globe">
-            <label for="globe-scenario-right">Second future</label><select id="globe-scenario-right" disabled></select>
+            <label for="globe-scenario-right">Second future</label><div class="map-scenario-row"><select id="globe-scenario-right" disabled></select><label class="city-visibility"><input class="show-cities" type="checkbox" checked /> Show cities</label><button class="reset-globe" type="button" disabled>Reset globe</button></div>
             <p class="global-stat"><span id="globe-global-right">-</span><span>global average</span></p>
             <canvas id="globe-right" class="globe-canvas" width="560" height="300" tabindex="0" aria-label="Second scenario globe. Use plus and minus to zoom."></canvas>
           </article>
@@ -306,11 +312,12 @@
         </div>
         <p class="small-note">
           "Most" and "least" select whole latitude bands using the second
-          future's 2081–2100 average. City selections use the 5° grid cell
+          future's 2081-2100 average. City selections use the 5° grid cell
           containing the city.
         </p>
       </section>
 
+      <div class="story-transition" aria-hidden="true"><span></span><span></span><span></span></div>
       <section id="trend-section" class="trend-section" aria-labelledby="trend-heading">
         <p class="eyebrow section-kicker">03 · Your location through time</p>
         <h2 id="trend-heading">Follow this location through the century</h2>
@@ -358,7 +365,13 @@
         </details>
       </section>
 
+      <div class="story-transition story-transition-warm" aria-hidden="true"><span></span><span></span><span></span></div>
       <section class="takeaway" aria-labelledby="takeaway-heading">
+        <svg class="takeaway-lines" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path class="takeaway-line-low" pathLength="1" d="M -20 435 L 90 420 L 165 426 L 250 402 L 325 411 L 410 384 L 490 392 L 575 370 L 650 379 L 730 358 L 810 365 L 900 345 L 990 350 L 1080 335 L 1220 340" />
+          <path class="takeaway-line-medium" pathLength="1" d="M -20 435 L 90 420 L 165 424 L 250 397 L 325 400 L 410 365 L 490 371 L 575 334 L 650 338 L 730 300 L 810 307 L 900 263 L 990 270 L 1080 230 L 1220 209" />
+          <path class="takeaway-line-high" pathLength="1" d="M -20 435 L 90 420 L 165 422 L 250 390 L 325 392 L 410 345 L 490 352 L 575 303 L 650 307 L 730 249 L 810 258 L 900 195 L 990 200 L 1080 132 L 1220 88" />
+        </svg>
         <p class="eyebrow section-kicker">Two futures, many experiences</p>
         <h2 id="takeaway-heading">
           A global number.<br />A world of differences.
@@ -376,9 +389,9 @@
         <p>
           We use CMIP6 projections of air temperature near Earth's surface from
           three climate models: CESM2, CanESM5, and MIROC6. The projections cover
-          2015–2100 under three possible emissions scenarios. Warming shows how
+          2015-2100 under three possible emissions scenarios. Warming shows how
           much each model's temperature changes compared with its own average
-          for 1995–2014.
+          for 1995-2014.
         </p>
         <p>
           The models divide the world into different-sized areas. To compare
@@ -429,7 +442,7 @@
         <p>
           We processed original CMIP6 temperature grids from three models under
           three emissions scenarios. We calculated day-weighted annual warming
-          against each model's 1995–2014 baseline and conservatively remapped
+          against each model's 1995-2014 baseline and conservatively remapped
           the results onto a shared 2.5° grid. We checked complete monthly
           coverage, finite values, and preservation of global averages during
           remapping. Two linked maps or globes now reveal geographic variation
