@@ -2260,6 +2260,13 @@ function setupScrollReveals() {
     "#gap-details > p",
     "#gap-details > .line-key",
     "#gap",
+    ".model-range-toggle",
+    "#choices-section > .eyebrow",
+    "#choices-heading",
+    "#choices-section > p:not(.eyebrow)",
+    "#choices-section > .time-controls",
+    "#choices-section > .color-key",
+    "#choices-section > .small-note",
     ".takeaway .eyebrow",
     ".takeaway h2",
     ".takeaway p:not(.eyebrow)",
@@ -2268,12 +2275,21 @@ function setupScrollReveals() {
   ].join(", "));
 
   const observer = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      entry.target.classList.remove("is-reveal-pending");
-      entry.target.classList.remove("background-reveal-pending");
-      observer.unobserve(entry.target);
-    });
+    // Items that enter together appear one after another, top to bottom.
+    entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      .forEach((entry, index) => {
+        const target = entry.target;
+        if (target.classList.contains("scroll-reveal")) {
+          const baseDelay = parseFloat(getComputedStyle(target).transitionDelay) * 1000 || 0;
+          target.style.transitionDelay = `${baseDelay + Math.min(index * 90, 450)}ms`;
+          target.addEventListener("transitionend", () => { target.style.transitionDelay = ""; }, {once: true});
+        }
+        target.classList.remove("is-reveal-pending");
+        target.classList.remove("background-reveal-pending");
+        observer.unobserve(target);
+      });
   }, {threshold: 0.05});
 
   targets.forEach((target) => {
@@ -2325,6 +2341,55 @@ function setupProjectVideo() {
   container.replaceChildren(iframe, link);
 }
 
+// A thin bar at the top that fills (and warms in color) as the reader scrolls.
+function setupScrollProgress() {
+  const bar = document.querySelector(".scroll-progress span");
+  if (!bar) return;
+  let pending = false;
+  const update = () => {
+    pending = false;
+    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = scrollable > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 0;
+    bar.style.setProperty("--progress", progress.toFixed(4));
+  };
+  const schedule = () => {
+    if (!pending) {
+      pending = true;
+      requestAnimationFrame(update);
+    }
+  };
+  window.addEventListener("scroll", schedule, {passive: true});
+  window.addEventListener("resize", schedule);
+  new ResizeObserver(schedule).observe(document.body);
+  update();
+}
+
+// Side dots that show which chapter is on screen and jump between chapters.
+function setupChapterNav() {
+  const nav = document.querySelector(".chapter-nav");
+  if (!nav || !("IntersectionObserver" in window)) return;
+  const links = [...nav.querySelectorAll("a")];
+  const sections = links.map((link) => document.querySelector(link.getAttribute("href"))).filter(Boolean);
+  const visible = new Set();
+  const intro = document.getElementById("intro");
+  let current = null;
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) visible.add(entry.target);
+      else visible.delete(entry.target);
+    });
+    // The active chapter is the last one (in page order) crossing the middle of the screen.
+    // Between sections (nothing in the middle band), keep the previous chapter highlighted.
+    current = sections.filter((section) => visible.has(section)).at(-1) ?? current;
+    links.forEach((link) => {
+      if (current && link.getAttribute("href") === `#${current.id}`) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    });
+    nav.classList.toggle("is-visible", Boolean(current) && current !== intro);
+  }, {rootMargin: "-45% 0px -50% 0px"});
+  sections.forEach((section) => observer.observe(section));
+}
+
 function setupTakeawayLines() {
   const lines = document.querySelector(".takeaway-lines");
   if (!lines || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -2339,6 +2404,8 @@ function setupTakeawayLines() {
 }
 
 setupScrollReveals();
+setupScrollProgress();
+setupChapterNav();
 setupTakeawayLines();
 setupProjectVideo();
 start();

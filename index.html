@@ -14,6 +14,17 @@
     <script defer src="main.js?v=grid-globe138"></script>
   </head>
   <body>
+    <div class="scroll-progress" aria-hidden="true"><span></span></div>
+    <nav class="chapter-nav" aria-label="Jump to a section">
+      <a href="#intro"><span>Start</span></a>
+      <a href="#story-context"><span>Possible futures</span></a>
+      <a href="#global-story"><span>01 · The global view</span></a>
+      <a href="#explorer"><span>02 · The geographic view</span></a>
+      <a href="#trend-section"><span>03 · Your location through time</span></a>
+      <a href="#choices-section"><span>04 · What the choice changes</span></a>
+      <a href="#takeaway"><span>Takeaway</span></a>
+      <a href="#methods"><span>About the data</span></a>
+    </nav>
     <main>
       <nav class="page-nav" aria-label="Page navigation">
         <a href="#" class="project-name">What the Global Average Hides</a>
@@ -22,7 +33,7 @@
           ><a href="#explorer">Explore the world</a>
         </div>
       </nav>
-      <header class="intro">
+      <header id="intro" class="intro">
         <svg class="intro-temperature-line" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <path id="intro-line-path" class="intro-line" pathLength="1" d="M -20 442 L 55 428 L 98 436 L 155 408 L 208 418 L 264 385 L 315 397 L 366 360 L 415 373 L 463 337 L 515 349 L 563 310 L 613 325 L 662 281 L 711 292 L 755 248 L 805 263 L 854 213 L 899 225 L 943 175 L 990 187 L 1035 136 L 1080 149 L 1123 93 L 1160 60" />
         </svg>
@@ -417,7 +428,7 @@
       </section>
 
       <div class="story-transition story-transition-warm" aria-hidden="true"><span></span><span></span><span></span></div>
-      <section class="takeaway" aria-labelledby="takeaway-heading">
+      <section id="takeaway" class="takeaway" aria-labelledby="takeaway-heading">
         <svg class="takeaway-lines" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <path class="takeaway-line-low" pathLength="1" d="M -20 435 L 90 420 L 165 426 L 250 402 L 325 411 L 410 384 L 490 392 L 575 370 L 650 379 L 730 358 L 810 365 L 900 345 L 990 350 L 1080 335 L 1220 340" />
           <path class="takeaway-line-medium" pathLength="1" d="M -20 435 L 90 420 L 165 424 L 250 397 L 325 400 L 410 365 L 490 371 L 575 334 L 650 338 L 730 300 L 810 307 L 900 263 L 990 270 L 1080 230 L 1220 209" />
@@ -436,7 +447,7 @@
         </p>
       </section>
 
-      <section class="methods" aria-labelledby="methods-heading">
+      <section id="methods" class="methods" aria-labelledby="methods-heading">
         <h2 id="methods-heading">About the data</h2>
         <p>
           We use CMIP6 projections of air temperature near Earth's surface from
