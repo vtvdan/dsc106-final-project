@@ -10,6 +10,11 @@ const FIRST_COLOR = "#286b80";
 const SECOND_COLOR = "#ae472e";
 const SCENARIO_COLORS = { ssp126: FIRST_COLOR, ssp245: "#b58327", ssp585: SECOND_COLOR };
 const element = (id) => document.getElementById(id);
+// Order two scenario keys from lower to higher emissions.
+const orderedScenarios = (first, second) => {
+  const order = Object.keys(SCENARIOS);
+  return order.indexOf(first) <= order.indexOf(second) ? [first, second] : [second, first];
+};
 function setScenarioText(target, text) {
   const pattern = /SSP1-2\.6 · Low emissions|SSP2-4\.5 · Intermediate emissions|SSP5-8\.5 · High emissions|low emissions|high emissions/gi;
   const parts = [];
@@ -298,6 +303,79 @@ function initialize(rows, land, metadata, grid) {
   }
   const gridAverage = (scenario, cell, year) =>
     smoothed[scenario][(year - 2015) * cellCount + cell];
+
+  // Individual models (5° grids, loaded after the page is interactive) let the
+  // page show how far apart the three models are.
+  const modelNames = Object.keys(metadata.models ?? {});
+  const yearCount = metadata.years.length;
+  const smoothTime = (values, perYear) => {
+    const output = new Float32Array(values.length);
+    for (let yearIndex = 0; yearIndex < yearCount; yearIndex++) {
+      const first = Math.max(0, yearIndex - 2), last = Math.min(yearCount - 1, yearIndex + 2);
+      for (let index = 0; index < perYear; index++) {
+        let sum = 0;
+        for (let windowYear = first; windowYear <= last; windowYear++)
+          sum += values[windowYear * perYear + index];
+        output[yearIndex * perYear + index] = sum / (last - first + 1);
+      }
+    }
+    return output;
+  };
+  const modelSmoothed = {};
+  const modelSpread = {};
+  let modelStatus = metadata.modelFiles ? "loading" : "unavailable";
+  async function loadModelData() {
+    if (modelStatus !== "loading") return;
+    try {
+      const [, rows, columns] = metadata.modelShape;
+      if (rows * columns !== cellCount) throw new Error("Unexpected model grid shape");
+      await Promise.all(Object.entries(metadata.modelFiles).flatMap(([scenario, files]) =>
+        Object.entries(files).map(async ([model, file]) => {
+          const buffer = await d3.buffer(`data/${file.name}`);
+          if (buffer.byteLength !== file.bytes)
+            throw new Error(`Incomplete model data for ${model} ${scenario}`);
+          const view = new DataView(buffer);
+          const values = new Float32Array(buffer.byteLength / 2);
+          for (let index = 0; index < values.length; index++)
+            values[index] = view.getInt16(index * 2, true) * metadata.scale;
+          (modelSmoothed[scenario] ??= {})[model] = smoothTime(values, cellCount);
+        })));
+      for (const scenario of Object.keys(SCENARIOS)) {
+        const grids = modelNames.map((model) => modelSmoothed[scenario][model]);
+        const spread = new Float32Array(grids[0].length);
+        for (let index = 0; index < spread.length; index++) {
+          let low = Infinity, high = -Infinity;
+          for (const values of grids) {
+            if (values[index] < low) low = values[index];
+            if (values[index] > high) high = values[index];
+          }
+          spread[index] = high - low;
+        }
+        modelSpread[scenario] = spread;
+      }
+      modelStatus = "ready";
+    } catch (error) {
+      console.error(error);
+      modelStatus = "error";
+    }
+    draw();
+  }
+  // Each model's value for one scenario and year at a cell, or averaged over a latitude band.
+  const modelValuesAt = (scenario, year, cell = selectedCell, latitude = selectedLatitude) => {
+    if (modelStatus !== "ready") return null;
+    const offset = (year - 2015) * cellCount;
+    return modelNames.map((model) => {
+      const values = modelSmoothed[scenario][model];
+      if (cell !== null) return values[offset + cell];
+      const row = Math.round((latitude + 87.5) / displayResolution);
+      let sum = 0;
+      for (let column = 0; column < longitudeCount; column++)
+        sum += values[offset + row * longitudeCount + column];
+      return sum / longitudeCount;
+    });
+  };
+  const rowAreaWeights = d3.range(latitudeCount).map((row) =>
+    Math.sin(metadata.latEdges[row * 2 + 2] * Math.PI / 180) - Math.sin(metadata.latEdges[row * 2] * Math.PI / 180));
   const selectedValue = (scenario, year) =>
     selectedCell === null
       ? average(scenario, selectedLatitude, year)
@@ -540,8 +618,19 @@ function initialize(rows, land, metadata, grid) {
       value: globalAverage(scenario, currentYear),
     })),
   }));
+  for (const entry of globalSeries) {
+    const perModel = metadata.modelGlobal?.[entry.scenario];
+    if (!perModel) continue;
+    const modelSeries = Object.values(perModel).map((values) => smoothTime(Float32Array.from(values), 1));
+    entry.range = years.map((currentYear, index) => ({
+      year: currentYear,
+      low: d3.min(modelSeries, (values) => values[index]),
+      high: d3.max(modelSeries, (values) => values[index]),
+    }));
+  }
+  const highRangeEnd = globalSeries[2].range?.[85];
   setScenarioText(element("global-story-insight"),
-    `At the end of the century (2098-2100), the three-model global average reaches ${signed(globalSeries[0].points[85].value)} under low emissions and ${signed(globalSeries[2].points[85].value)} under high emissions.`);
+    `At the end of the century (2098-2100), the three-model global average reaches ${signed(globalSeries[0].points[85].value)} under low emissions and ${signed(globalSeries[2].points[85].value)} under high emissions.${highRangeEnd ? ` Under high emissions, the individual models range from ${signed(highRangeEnd.low)} to ${signed(highRangeEnd.high)}.` : ""}`);
 
   let globalRevealState = "waiting";
   function drawGlobalChart() {
@@ -552,9 +641,12 @@ function initialize(rows, land, metadata, grid) {
       .scaleLinear()
       .domain([2015, 2100])
       .range([42, width - 100]);
+    const highest = d3.max(globalSeries, (entry) =>
+      d3.max(entry.range ?? entry.points, (point) => point.high ?? point.value));
+    const yMaximum = Math.max(6, Math.ceil(highest / 2) * 2);
     const y = d3
       .scaleLinear()
-      .domain([0, 6])
+      .domain([0, yMaximum])
       .range([height - 40, 30]);
     svg.attr("viewBox", `0 0 ${width} ${height}`);
     svg.selectAll("*").remove();
@@ -571,7 +663,7 @@ function initialize(rows, land, metadata, grid) {
       .call(
         d3
           .axisLeft(y)
-          .tickValues([0, 2, 4, 6])
+          .tickValues(d3.range(0, yMaximum + 1, 2))
           .tickSize(-(width - 142))
           .tickPadding(10),
       );
@@ -598,17 +690,21 @@ function initialize(rows, land, metadata, grid) {
     const endLabels = svg.append("g")
       .attr("class", "global-end-labels")
       .attr("opacity", globalRevealState === "complete" ? 1 : 0);
-    const envelope = d3
+    const modelRange = d3
       .area()
       .x((point) => x(point.year))
-      .y0((point, index) => y(globalSeries[0].points[index].value))
-      .y1((point) => y(point.value));
-    plottedLines
-      .append("path")
-      .datum(globalSeries[2].points)
-      .attr("d", envelope)
-      .attr("fill", "#c4947a")
-      .attr("fill-opacity", 0.1);
+      .y0((point) => y(point.low))
+      .y1((point) => y(point.high));
+    for (const series of globalSeries) {
+      if (!series.range) continue;
+      plottedLines
+        .append("path")
+        .datum(series.range)
+        .attr("class", "model-range")
+        .attr("d", modelRange)
+        .attr("fill", series.color)
+        .attr("fill-opacity", 0.13);
+    }
     const line = d3
       .line()
       .x((point) => x(point.year))
@@ -709,6 +805,8 @@ function initialize(rows, land, metadata, grid) {
 
   let hoveredCell = null;
   let hoveredCity = null;
+  let hoverSource = null;
+  let diffMode = "avoided";
   let showCities = true;
   let globeMode = false;
   let globeRotation = [0, -15, 0];
@@ -820,7 +918,26 @@ function initialize(rows, land, metadata, grid) {
       row.append(makeTooltipText("span", "tooltip-scenario", SCENARIOS[scenario]), makeTooltipText("strong", "tooltip-value", signed(gridAverage(scenario, index, year))));
       return row;
     };
-    tooltip.replaceChildren(title, ...(subtitle ? [subtitle] : []), scenarioRow(left, "tooltip-first"), scenarioRow(right, "tooltip-second"), makeTooltipText("div", "tooltip-comparison", globalComparison), makeTooltipText("div", "tooltip-action", "Click to select this 5° cell"));
+    const extraRows = [];
+    if (hoverSource === "map-diff") {
+      const [low, high] = orderedScenarios(left, right);
+      if (diffMode === "avoided") {
+        extraRows.push(makeTooltipText("div", "tooltip-comparison tooltip-emphasis",
+          low === high
+            ? "Both futures are the same scenario"
+            : `Warming avoided: ${signed(gridAverage(high, index, year) - gridAverage(low, index, year))}`));
+      } else {
+        const values = modelValuesAt(right, year, index);
+        extraRows.push(makeTooltipText("div", "tooltip-comparison tooltip-emphasis",
+          values
+            ? `Models differ by ${(d3.max(values) - d3.min(values)).toFixed(1)} °C (second future)`
+            : "Loading individual model data…"));
+        if (values)
+          extraRows.push(makeTooltipText("div", "tooltip-coordinate",
+            modelNames.map((model, modelIndex) => `${model} ${signed(values[modelIndex])}`).join(" · ")));
+      }
+    }
+    tooltip.replaceChildren(title, ...(subtitle ? [subtitle] : []), scenarioRow(left, "tooltip-first"), scenarioRow(right, "tooltip-second"), ...(extraRows.length ? extraRows : [makeTooltipText("div", "tooltip-comparison", globalComparison)]), makeTooltipText("div", "tooltip-action", "Click to select this 5° cell"));
     if (event) {
       tooltip.style.left =
         Math.max(8, Math.min(event.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8)) +
@@ -900,6 +1017,7 @@ function initialize(rows, land, metadata, grid) {
     hitArea.on("pointermove", (event) => {
       if (event.pointerType === "touch") return;
       const point = projection.invert(d3.pointer(event, svg.node()));
+      hoverSource = id;
       if (point && Number.isFinite(point[0]) && Number.isFinite(point[1]))
         showHover(cellAt(point[1], point[0]), event);
     });
@@ -955,6 +1073,7 @@ function initialize(rows, land, metadata, grid) {
         selectCell(city.cell, city, true);
       })
       .on("pointermove", (event, city) => {
+        hoverSource = id;
         if (event.pointerType !== "touch") showHover(city.cell, event, city);
       });
     cityMarks.append("circle").attr("r", 9).attr("fill", "transparent");
@@ -1044,27 +1163,30 @@ function initialize(rows, land, metadata, grid) {
     const selectionPointerBox = selectionPointer.append("rect").attr("x", -95).attr("y", -9).attr("width", 86).attr("height", 18).attr("rx", 3);
     const selectionPointerArrow = selectionPointer.append("path").attr("d", "M 0 0 L -7 -4 L -7 4 Z");
     const selectionPointerText = selectionPointer.append("text").attr("x", -90).attr("y", 3.5);
-    return (scenario) => {
-      const frame = smoothed[scenario].subarray(
-        (year - 2015) * cellCount,
-        (year - 2014) * cellCount,
-      );
+    // `layer` lets a map show something other than warming: {frame, palette, minimum, label}.
+    // A layer with no frame (data still loading) is painted a neutral gray.
+    return (scenario, layer = null) => {
+      const frame = layer
+        ? layer.frame
+        : smoothed[scenario].subarray((year - 2015) * cellCount, (year - 2014) * cellCount);
+      const colors = layer ? layer.palette : palette;
+      const minimum = layer ? layer.minimum : colorMinimum;
       for (let cell = 0; cell < cellCount; cell++)
-        frameColors[cell] = Math.max(
+        frameColors[cell] = frame ? Math.max(
           0,
           Math.min(
-            palette.length / 4 - 1,
-            Math.round((frame[cell] - colorMinimum) * 100),
+            colors.length / 4 - 1,
+            Math.round((frame[cell] - minimum) * 100),
           ),
-        );
+        ) : 0;
       for (let pixel = 0; pixel < pixelCells.length; pixel++) {
         const cell = pixelCells[pixel];
         if (cell < 0) continue;
         const paletteIndex = frameColors[cell] * 4;
         const imageIndex = pixel * 4;
-        image.data[imageIndex] = palette[paletteIndex];
-        image.data[imageIndex + 1] = palette[paletteIndex + 1];
-        image.data[imageIndex + 2] = palette[paletteIndex + 2];
+        image.data[imageIndex] = frame ? colors[paletteIndex] : 232;
+        image.data[imageIndex + 1] = frame ? colors[paletteIndex + 1] : 228;
+        image.data[imageIndex + 2] = frame ? colors[paletteIndex + 2] : 221;
         image.data[imageIndex + 3] = 255;
       }
       context.putImageData(image, 0, 0);
@@ -1093,7 +1215,8 @@ function initialize(rows, land, metadata, grid) {
         .attr("fill", (city) => (city === selectedCity ? "#302724" : "#fff"))
         .attr("stroke", (city) => (city === selectedCity ? "#fff" : "#302724"))
         .attr("r", (city) => (city === selectedCity ? 4.5 : 3));
-      svg.attr(
+      if (layer) svg.attr("aria-label", layer.label);
+      else svg.attr(
         "aria-label",
         `${SCENARIOS[scenario]}, ${year}. ${hasSelection ? (selectedCell === null ? bandLabel(selectedLatitude) + " band" : cellLabel(selectedCell)) + " warming " + signed(selectedValue(scenario, year)) : "No location selected"}. Use city, latitude, and longitude controls to select a location.`,
       );
@@ -1102,7 +1225,8 @@ function initialize(rows, land, metadata, grid) {
 
   const drawLeftMap = makeMap("map-left");
   const drawRightMap = makeMap("map-right");
-  for (const id of ["map-left", "map-right"]) {
+  const drawDiffMap = makeMap("map-diff");
+  for (const id of ["map-left", "map-right", "map-diff"]) {
     const svg = element(id);
     const frame = svg.parentElement;
     let drag = null;
@@ -1383,6 +1507,7 @@ function initialize(rows, land, metadata, grid) {
         const city = point ? cityAtGlobePointer(event, canvas) || null : null;
         const nextCell = city ? city.cell : point ? cellAt(point[1], point[0]) : null;
         const changed = nextCell !== hoveredCell || city !== hoveredCity;
+        hoverSource = null;
         showHover(nextCell, event, city);
         if (changed) drawGlobes();
       }
@@ -1503,6 +1628,12 @@ function initialize(rows, land, metadata, grid) {
       .append("g")
       .attr("class", "chart-grid")
       .attr("transform", `translate(${margin.left},0)`);
+    const firstBand = svg.append("path").attr("class", "model-range")
+      .attr("fill", FIRST_COLOR).attr("fill-opacity", 0.14);
+    const secondBand = svg.append("path").attr("class", "model-range")
+      .attr("fill", SECOND_COLOR).attr("fill-opacity", 0.14);
+    if (id === "trend")
+      [firstBand, secondBand].forEach((band) => band.attr("clip-path", `url(#${id}-played-clip)`));
     const referencePath = svg
       .append("path")
       .attr("fill", "none")
@@ -1566,7 +1697,13 @@ function initialize(rows, land, metadata, grid) {
       .line()
       .x((point) => x(point.year))
       .y((point) => y(point.value));
-    return (first, second, reference = []) => {
+    const rangeArea = d3
+      .area()
+      .x((point) => x(point.year))
+      .y0((point) => y(point.low))
+      .y1((point) => y(point.high));
+    // `ranges`, when given, is {first, second}: per-year {year, low, high} across the models.
+    return (first, second, reference = [], ranges = null) => {
       if (id === "trend") {
         const firstColor = SCENARIO_COLORS[element("scenario-left").value];
         const secondColor = SCENARIO_COLORS[element("scenario-right").value];
@@ -1578,6 +1715,8 @@ function initialize(rows, land, metadata, grid) {
         }
         firstDot.attr("fill", firstColor);
         secondDot.attr("fill", secondColor);
+        firstBand.attr("fill", firstColor);
+        secondBand.attr("fill", secondColor);
       }
       const width = Math.max(320, Math.min(1100, svg.node().clientWidth));
       svg.attr("viewBox", `0 0 ${width} ${height}`);
@@ -1593,8 +1732,9 @@ function initialize(rows, land, metadata, grid) {
           .tickFormat(d3.format("d")),
       );
       const allPoints = [...first, ...second, ...reference];
-      const minimum = Math.min(0, d3.min(allPoints, (point) => point.value));
-      const maximum = Math.max(2, d3.max(allPoints, (point) => point.value));
+      const rangePoints = ranges ? [...ranges.first, ...ranges.second] : [];
+      const minimum = Math.min(0, d3.min(allPoints, (point) => point.value), d3.min(rangePoints, (point) => point.low) ?? 0);
+      const maximum = Math.max(2, d3.max(allPoints, (point) => point.value), d3.max(rangePoints, (point) => point.high) ?? 0);
       y.domain([
         minimum < 0 ? Math.floor(minimum) : 0,
         Math.ceil(maximum * 1.12),
@@ -1611,6 +1751,8 @@ function initialize(rows, land, metadata, grid) {
         .attr("d", reference.length ? line : null);
       firstPath.datum(first).attr("d", line);
       secondPath.datum(second).attr("d", line);
+      firstBand.datum(ranges?.first ?? []).attr("d", ranges ? rangeArea : null);
+      secondBand.datum(ranges?.second ?? []).attr("d", ranges ? rangeArea : null);
       if (playedPaths) {
         playedClip.attr("width", trendRevealed ? Math.max(0, x(year) - margin.left) : 0);
         playedPaths[0].datum(reference).attr("d", reference.length ? line : null);
@@ -1661,6 +1803,119 @@ function initialize(rows, land, metadata, grid) {
       year: currentYear,
       value: average(scenario, latitude, currentYear),
     }));
+
+  // Section 04: warming avoided between the two chosen futures, or disagreement among models.
+  const buildPalette = (scale, minimum, maximum) => {
+    const colors = new Uint8ClampedArray((Math.round((maximum - minimum) * 100) + 1) * 4);
+    for (let index = 0; index < colors.length / 4; index++) {
+      const rgb = d3.rgb(scale(minimum + index / 100));
+      colors.set([rgb.r, rgb.g, rgb.b, 255], index * 4);
+    }
+    return colors;
+  };
+  const diffLayers = {
+    avoided: {
+      title: "Warming avoided by the lower-emissions future (°C)",
+      minimum: -2, maximum: 14, ticks: [-2, 0, 2, 4, 7, 10, 14],
+      scale: d3.scaleLinear().domain([-2, 0, 1, 2, 4, 7, 14])
+        .range(["#9c88b5", "#f4f2ec", "#d3e6df", "#93c4b7", "#4f978b", "#22665f", "#0f3d3b"]).clamp(true),
+    },
+    spread: {
+      title: "Gap between the warmest and coolest model (°C)",
+      minimum: 0, maximum: 10, ticks: [0, 1, 2, 4, 7, 10],
+      scale: d3.scaleLinear().domain([0, 1, 2, 4, 7, 10])
+        .range(["#f4f2ec", "#e4dbe9", "#c5aed6", "#9477b6", "#62448d", "#371f5c"]).clamp(true),
+    },
+  };
+  for (const layer of Object.values(diffLayers))
+    layer.palette = buildPalette(layer.scale, layer.minimum, layer.maximum);
+  const diffFrame = new Float32Array(cellCount);
+  let drawnDiffLegend = null;
+  function drawDiffLegend(layer) {
+    if (drawnDiffLegend === layer) return;
+    drawnDiffLegend = layer;
+    const svg = d3.select("#diff-legend");
+    svg.selectAll("*").remove();
+    const position = d3.scaleLinear().domain([layer.minimum, layer.maximum]).range([10, 410]);
+    const gradient = svg.append("defs").append("linearGradient").attr("id", "diff-gradient");
+    d3.range(0, 1.001, 0.02).forEach((offset) => gradient.append("stop")
+      .attr("offset", `${offset * 100}%`)
+      .attr("stop-color", layer.scale(layer.minimum + offset * (layer.maximum - layer.minimum))));
+    svg.append("rect").attr("x", 10).attr("width", 400).attr("height", 10).attr("fill", "url(#diff-gradient)");
+    svg.append("g").attr("class", "axis").attr("transform", "translate(0,10)")
+      .call(d3.axisBottom(position).tickValues(layer.ticks).tickSize(4));
+    svg.attr("aria-label", `${layer.title}, from ${layer.minimum} to ${layer.maximum}`);
+    element("diff-legend-title").textContent = layer.title;
+  }
+  const locationName = () =>
+    selectedCity ? selectedCity.short
+      : selectedCell === null ? `the ${bandLabel(selectedLatitude)} band`
+        : `the cell at ${cellLabel(selectedCell)}`;
+  function drawDiff(left, right, hasSelection) {
+    const timeWindow = `${Math.max(2015, year - 2)}-${Math.min(2100, year + 2)}`;
+    const offset = (year - 2015) * cellCount;
+    element("diff-year-label").value = year;
+    element("diff-year-slider").value = year;
+    element("diff-window-label").textContent = `${timeWindow} average`;
+    element("diff-mode-avoided").setAttribute("aria-pressed", String(diffMode === "avoided"));
+    element("diff-mode-spread").setAttribute("aria-pressed", String(diffMode === "spread"));
+    const layer = diffLayers[diffMode];
+    drawDiffLegend(layer);
+    let frame = null;
+    if (diffMode === "avoided") {
+      const [low, high] = orderedScenarios(left, right);
+      if (low === high) {
+        setScenarioText(element("diff-comparing"), `${SCENARIOS[low]} with itself`);
+        element("diff-summary").textContent =
+          "Both futures in the map explorer above are set to the same scenario. Choose two different futures there to see how much warming the lower path avoids.";
+        frame = diffFrame.fill(0);
+      } else {
+        setScenarioText(element("diff-comparing"), `${SCENARIOS[high]} minus ${SCENARIOS[low]}`);
+        let maxCell = 0, minCell = 0;
+        for (let cell = 0; cell < cellCount; cell++) {
+          diffFrame[cell] = smoothed[high][offset + cell] - smoothed[low][offset + cell];
+          if (diffFrame[cell] > diffFrame[maxCell]) maxCell = cell;
+          if (diffFrame[cell] < diffFrame[minCell]) minCell = cell;
+        }
+        frame = diffFrame;
+        const globalDifference = globalAverage(high, year) - globalAverage(low, year);
+        const local = hasSelection
+          ? ` For ${locationName()}, the difference is ${signed(selectedValue(high, year) - selectedValue(low, year))}.`
+          : "";
+        setScenarioText(element("diff-summary"),
+          `In ${timeWindow}, following ${SCENARIOS[low]} instead of ${SCENARIOS[high]} avoids ${globalDifference.toFixed(1)} °C of warming on global average. Across 5° cells the benefit ranges from ${signed(diffFrame[minCell])} to ${signed(diffFrame[maxCell])}, and it is largest near ${cellLabel(maxCell)}.${local}`);
+      }
+    } else {
+      setScenarioText(element("diff-comparing"), `${SCENARIOS[right]} (the second future) across three models`);
+      if (modelStatus !== "ready") {
+        element("diff-summary").textContent = modelStatus === "loading"
+          ? "Loading individual model data…"
+          : "Individual model data could not load, so model disagreement is unavailable.";
+      } else {
+        frame = modelSpread[right].subarray(offset, offset + cellCount);
+        let maxCell = 0, weighted = 0, totalWeight = 0;
+        for (let cell = 0; cell < cellCount; cell++) {
+          if (frame[cell] > frame[maxCell]) maxCell = cell;
+          const weight = rowAreaWeights[Math.floor(cell / longitudeCount)];
+          weighted += frame[cell] * weight;
+          totalWeight += weight;
+        }
+        const globalRange = globalSeries.find((entry) => entry.scenario === right).range?.[year - 2015];
+        const values = hasSelection ? modelValuesAt(right, year) : null;
+        const local = values
+          ? ` For ${locationName()}: ${modelNames.map((model, index) => `${model} ${signed(values[index])}`).join(", ")}.`
+          : "";
+        setScenarioText(element("diff-summary"),
+          `Under ${SCENARIOS[right]} in ${timeWindow}, ${globalRange ? `the three models’ global averages span ${signed(globalRange.low)} to ${signed(globalRange.high)}. ` : ""}In a typical place, the warmest and coolest model are ${(weighted / totalWeight).toFixed(1)} °C apart, and the gap reaches ${frame[maxCell].toFixed(1)} °C near ${cellLabel(maxCell)}.${local}`);
+      }
+    }
+    drawDiffMap(right, {
+      frame,
+      palette: layer.palette,
+      minimum: layer.minimum,
+      label: `${layer.title}, ${timeWindow}. ${element("diff-summary").textContent}`,
+    });
+  }
 
   function draw() {
     const scenarios = [
@@ -1740,8 +1995,12 @@ function initialize(rows, land, metadata, grid) {
             ? `${selectedCity.sharedCities} share the 5° grid cell centered at ${cellLabel(selectedCell)}. The marker is at ${selectedCity.markerCity}; the cell may include land and ocean.`
             : `${selectedCity.name} lies in the 5° grid cell centered at ${cellLabel(selectedCell)}. The cell may include land and ocean.`
           : `Selected 5° cell spans ${cells[selectedCell].south} to ${cells[selectedCell].north}° latitude and ${cells[selectedCell].west} to ${cells[selectedCell].east}° longitude.`;
+    const modelValues = hasSelection ? modelValuesAt(scenarios[1], year) : null;
+    const modelComparison = modelValues
+      ? ` For the second future, the three models range from ${signed(d3.min(modelValues))} to ${signed(d3.max(modelValues))} here.`
+      : "";
     element("selection-summary").textContent =
-      `${locationDescription} ${comparison}`;
+      `${locationDescription} ${comparison}${modelComparison}`;
     element("trend-heading").textContent =
       !hasSelection ? "Follow a location through the century" : selectedCell === null
         ? `Follow the ${bandLabel(selectedLatitude)} band through the century`
@@ -1777,7 +2036,14 @@ function initialize(rows, land, metadata, grid) {
         value: selectedValue(scenarios[1], currentYear),
       })),
       globalSeries.find((entry) => entry.scenario === scenarios[1]).points,
+      modelStatus === "ready" && element("show-model-range").checked
+        ? Object.fromEntries(["first", "second"].map((key, index) => [key, years.map((currentYear) => {
+          const values = modelValuesAt(scenarios[index], currentYear);
+          return {year: currentYear, low: d3.min(values), high: d3.max(values)};
+        })]))
+        : null,
     );
+    drawDiff(scenarios[0], scenarios[1], hasSelection);
     const { fast, slow } = extrema[scenarios[1]];
     setScenarioText(element("gap-explanation"),
       `Under ${SCENARIOS[scenarios[1]]}, the ${bandLabel(fast)} band has the most warming and the ${bandLabel(slow)} band has the least, ranked by their 2081-2100 averages. These two bands remain fixed as you move through time. Their difference in the current window is ${(average(scenarios[1], fast, year) - average(scenarios[1], slow, year)).toFixed(1)} °C.`);
@@ -1820,6 +2086,12 @@ function initialize(rows, land, metadata, grid) {
     draw();
   }
   element("play").addEventListener("click", () => togglePlayback());
+  for (const mode of ["avoided", "spread"])
+    element(`diff-mode-${mode}`).addEventListener("click", () => {
+      diffMode = mode;
+      draw();
+    });
+  element("show-model-range").addEventListener("change", () => draw());
   element("trend-play").addEventListener("click", () => togglePlayback(true));
   element("trend-show-full").addEventListener("click", () => {
       stopPlayback();
@@ -1827,7 +2099,7 @@ function initialize(rows, land, metadata, grid) {
       trendRevealed = true;
       draw();
   });
-  for (const id of ["year-slider", "trend-year-slider"]) {
+  for (const id of ["year-slider", "trend-year-slider", "diff-year-slider"]) {
     element(id).addEventListener("input", (event) => {
       stopPlayback();
       year = Number(event.target.value);
@@ -1957,6 +2229,7 @@ function initialize(rows, land, metadata, grid) {
     });
   applyMapView();
   updateGlobeResetButtons();
+  loadModelData();
 }
 
 function setupScrollReveals() {

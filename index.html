@@ -97,8 +97,8 @@
           <figcaption>
             Three-model mean · Area-weighted global warming<br />Relative to
             1995-2014 · Centered five-year averages<br />Endpoint values average
-            2098-2100<br />Shaded area: the range between the low- and
-            high-emissions paths
+            2098-2100<br />Shaded bands: lowest to highest of the three
+            models for each path
           </figcaption>
         </figure>
       </section>
@@ -335,6 +335,7 @@
           <span id="trend-window-label">Loading projections…</span>
         </div>
         <div id="trend-key" class="line-key"></div>
+        <label class="city-visibility model-range-toggle"><input id="show-model-range" type="checkbox" checked /> Shade the range across the three models</label>
         <p id="trend-prompt" class="trend-prompt">Press Play to see this location’s future unfold from 2015, or show the full timeline.</p>
         <svg
           id="trend"
@@ -363,6 +364,56 @@
             aria-label="Supplementary comparison of the most- and least-warming latitude bands over time"
           ></svg>
         </details>
+      </section>
+
+      <div class="story-transition" aria-hidden="true"><span></span><span></span><span></span></div>
+      <section id="choices-section" class="trend-section choices-section" aria-labelledby="choices-heading">
+        <p class="eyebrow section-kicker">04 · What the choice changes</p>
+        <h2 id="choices-heading">How much warming a lower path avoids, and how sure we are</h2>
+        <p>
+          The first view subtracts one future from the other, cell by cell, so you can see
+          where a lower-emissions path makes the biggest difference. The second view shows
+          how far apart the three climate models are, which is a reminder that every
+          number on this page is an average of models that don’t fully agree.
+        </p>
+        <div class="explorer-controls">
+          <div class="view-control-group">
+            <span class="control-label">Show</span>
+            <div class="view-controls" role="group" aria-label="Map layer">
+              <button type="button" id="diff-mode-avoided" aria-pressed="true">Warming avoided</button>
+              <button type="button" id="diff-mode-spread" aria-pressed="false">Where models disagree</button>
+            </div>
+          </div>
+          <div class="view-control-group">
+            <span class="control-label">Comparing</span>
+            <p id="diff-comparing" class="diff-comparing">Loading…</p>
+          </div>
+        </div>
+        <div class="time-controls" aria-label="Difference map year controls">
+          <label for="diff-year-slider">Year <output id="diff-year-label" for="diff-year-slider">2090</output></label>
+          <input id="diff-year-slider" type="range" min="2015" max="2100" value="2090" disabled />
+          <span id="diff-window-label">Loading projections…</span>
+        </div>
+        <p id="diff-summary" class="story-observation diff-summary">Loading projections…</p>
+        <article class="map-panel diff-panel" aria-label="Difference map">
+          <div class="map-scenario-row"><label class="city-visibility"><input class="show-cities" type="checkbox" checked /> Show cities</label><button class="reset-map-zoom" type="button" disabled>Reset map</button></div>
+          <div class="map-frame">
+            <canvas id="map-diff-raster" aria-hidden="true"></canvas
+            ><svg
+              id="map-diff"
+              viewBox="0 0 560 300"
+              role="img"
+              aria-label="World map of the difference between the two futures"
+            ></svg>
+          </div>
+        </article>
+        <div class="color-key">
+          <span id="diff-legend-title">Warming avoided (°C)</span
+          ><svg id="diff-legend" viewBox="0 0 420 40" role="img" aria-label="Color scale"></svg>
+        </div>
+        <p class="small-note" id="diff-note">
+          Values use the same centered five-year averages, 5° cells, and three-model mean as the maps above.
+        </p>
       </section>
 
       <div class="story-transition story-transition-warm" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -409,8 +460,10 @@
           Global and latitude-band averages account for the area represented by
           each cell. Selecting a city shows the average for the 5° cell
           containing it, not a forecast for that city alone. Coastal cells can
-          include both land and ocean. We show the average of three models, so
-          the visualizations do not show how much the models differ.
+          include both land and ocean. Lines and maps show the average of the
+          three models. Shaded bands on the line charts show the lowest and
+          highest of the three models, and the “Where models disagree” map
+          shows the gap between them in each cell.
         </p>
         <p>
           Geographic reference: Natural Earth coastlines provide context for the

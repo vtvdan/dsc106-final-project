@@ -3,6 +3,7 @@
 Requires numpy, pandas, xarray, gcsfs, zarr, and cftime.
 Run with --cache-dir pointing to a scratch directory outside the published data.
 Native grid bounds define first-order conservative spherical remapping.
+Also exports each model separately at 5° so the page can show model spread.
 """
 
 from __future__ import annotations
@@ -89,6 +90,7 @@ def main():
     sources = []
     checks = []
     ensemble = {scenario: np.zeros((86, 72, 144)) for scenario in SCENARIOS}
+    per_model = {scenario: {} for scenario in SCENARIOS}
     land_fraction = np.zeros((72, 144))
     target_area = (
         np.diff(np.sin(np.deg2rad(LAT_EDGES)))[:, None]
@@ -183,6 +185,7 @@ def main():
             if remapped.shape != (86, 72, 144) or not np.isfinite(remapped).all():
                 raise ValueError("Incomplete remapped grid")
             ensemble[scenario] += remapped / len(MODELS)
+            per_model[scenario][model] = np.asarray(remapped, dtype=np.float64)
         mask_rows = catalog[
             (catalog.source_id == model)
             & (catalog.variable_id == "sftlf")
@@ -291,6 +294,37 @@ def main():
                         "warming": round(float(value), 6),
                     }
                 )
+    # Individual models are exported at the 5° display resolution to keep the
+    # browser download small; each 5° cell is the area-weighted mean of its
+    # four 2.5° cells, matching how the page aggregates the ensemble grid.
+    block_area = target_area.reshape(36, 2, 72, 2)
+    metadata["modelShape"] = [86, 36, 72]
+    metadata["modelFiles"] = {}
+    metadata["modelGlobal"] = {}
+    for scenario, grids in per_model.items():
+        metadata["modelFiles"][scenario] = {}
+        metadata["modelGlobal"][scenario] = {}
+        for model in MODELS:
+            fine = grids[model]
+            metadata["modelGlobal"][scenario][model] = np.round(
+                np.sum(fine * target_area, axis=(1, 2)) / target_area.sum(), 6
+            ).tolist()
+            values = (fine.reshape(86, 36, 2, 72, 2) * block_area).sum(
+                axis=(2, 4)
+            ) / block_area.sum(axis=(1, 3))
+            quantized = np.rint(values / metadata["scale"]).astype("<i2")
+            if np.max(np.abs(values - quantized * 0.01)) > 0.005001:
+                raise ValueError("Quantization exceeded 0.005 C tolerance")
+            filename = f"cmip6_model_{model}_{scenario}_5deg.bin"
+            payload = quantized.tobytes()
+            temporary = args.output_dir / (filename + ".tmp")
+            temporary.write_bytes(payload)
+            temporary.replace(args.output_dir / filename)
+            metadata["modelFiles"][scenario][model] = {
+                "name": filename,
+                "bytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+            }
     pd.DataFrame(zonal_rows).to_csv(
         args.output_dir / "cmip6_gridded_zonal.csv", index=False
     )

@@ -1196,3 +1196,23 @@ button:hover {
     transition: none;
   }
 }
+
+/* Section 04: warming avoided and model disagreement */
+.choices-section .diff-comparing { margin: 0; min-height: 42px; display: flex; align-items: center; font-size: 14px; line-height: 1.4; }
+.choices-section .diff-summary {
+  border-left: 3px solid #4f978b;
+  border-radius: 0 4px 4px 0;
+  padding: 12px 16px;
+  margin: 18px 0 6px;
+  background: #e9efe9;
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 900px;
+}
+.choices-section .diff-panel { max-width: 900px; margin: 0 auto; padding-top: 12px; }
+.choices-section .diff-panel .map-scenario-row { justify-content: flex-end; }
+.tooltip-emphasis { color: var(--ink); font-weight: 600; }
+.model-range-toggle { margin: 6px 0 0; font-size: 13px; }
+.choices-section .view-control-group { min-width: 0; max-width: 100%; }
+.choices-section .diff-comparing { flex-wrap: wrap; gap: 0 4px; }
+.choices-section .diff-comparing .scenario-mention { white-space: normal; }
