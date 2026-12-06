@@ -1119,7 +1119,8 @@ button:hover {
 .map-selection-pointer text { font: 600 10px system-ui, sans-serif; fill: #302724; }
 .map-selection-pointer rect { fill: #fffaf6; stroke: #a67f6e; stroke-width: .8; }
 .map-selection-pointer path { fill: #793c2c; }
-.scenario-mention { padding: 0 3px; border-radius: 3px; font-weight: 600; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.scenario-mention { padding: 0 3px; border-radius: 3px; font-weight: 600; white-space: nowrap; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+@media (max-width: 360px) { .scenario-mention { white-space: normal; } }
 .scenario-low { color: #175063; background: #d6edf2; }
 .scenario-medium { color: #6d4e0b; background: #fae9ba; }
 .scenario-high { color: #802e1c; background: #f9ded5; }

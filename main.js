@@ -359,7 +359,7 @@ function initialize(rows, land, metadata, grid) {
   const { fast: topBand, slow: bottomBand } = extrema.ssp585;
   const topLate = lateAverage("ssp585", topBand);
   setScenarioText(element("takeaway-text"),
-    `By 2081-2100 under ${SCENARIOS.ssp585}, the ${bandLabel(topBand)} band warms ${signed(topLate)}, about ${(topLate / lateGlobal("ssp585")).toFixed(1)} times the global average of ${signed(lateGlobal("ssp585"))}, while the ${bandLabel(bottomBand)} band warms ${signed(lateAverage("ssp585", bottomBand))}. Under ${SCENARIOS.ssp126}, those same bands warm ${signed(lateAverage("ssp126", topBand))} and ${signed(lateAverage("ssp126", bottomBand))}. The emissions path we choose decides how large that gap becomes. The linked maps and trend chart let you explore how these differences change across places, scenarios, and time.`);
+    `In 2081-2100 under ${SCENARIOS.ssp585}, ${bandLabel(topBand)} warms ${signed(topLate)}, about ${(topLate / lateGlobal("ssp585")).toFixed(1)} times the global average of ${signed(lateGlobal("ssp585"))}. The ${bandLabel(bottomBand)} band warms ${signed(lateAverage("ssp585", bottomBand))}. Under ${SCENARIOS.ssp126}, ${bandLabel(topBand)} warms ${signed(lateAverage("ssp126", topBand))} and ${bandLabel(bottomBand)} warms ${signed(lateAverage("ssp126", bottomBand))}. The shared color scale makes the contrast between regions and futures easier to see. The emissions path we choose determines how large that gap becomes.`);
 
   const colorMinimum = Math.min(-1, Math.floor(metadata.range[0]));
   const colorMaximum = Math.max(18, Math.ceil(metadata.range[1]));
