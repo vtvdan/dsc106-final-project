@@ -359,7 +359,7 @@ function initialize(rows, land, metadata, grid) {
   const { fast: topBand, slow: bottomBand } = extrema.ssp585;
   const topLate = lateAverage("ssp585", topBand);
   setScenarioText(element("takeaway-text"),
-    `By 2081-2100 under ${SCENARIOS.ssp585}, the ${bandLabel(topBand)} band warms ${signed(topLate)}, about ${(topLate / lateGlobal("ssp585")).toFixed(1)} times the global average of ${signed(lateGlobal("ssp585"))}, while the ${bandLabel(bottomBand)} band warms ${signed(lateAverage("ssp585", bottomBand))}. Under ${SCENARIOS.ssp126}, those same bands warm ${signed(lateAverage("ssp126", topBand))} and ${signed(lateAverage("ssp126", bottomBand))}. The emissions path we choose decides how large that gap becomes.`);
+    `By 2081-2100 under ${SCENARIOS.ssp585}, the ${bandLabel(topBand)} band warms ${signed(topLate)}, about ${(topLate / lateGlobal("ssp585")).toFixed(1)} times the global average of ${signed(lateGlobal("ssp585"))}, while the ${bandLabel(bottomBand)} band warms ${signed(lateAverage("ssp585", bottomBand))}. Under ${SCENARIOS.ssp126}, those same bands warm ${signed(lateAverage("ssp126", topBand))} and ${signed(lateAverage("ssp126", bottomBand))}. The emissions path we choose decides how large that gap becomes. The linked maps and trend chart let you explore how these differences change across places, scenarios, and time.`);
 
   const colorMinimum = Math.min(-1, Math.floor(metadata.range[0]));
   const colorMaximum = Math.max(18, Math.ceil(metadata.range[1]));
@@ -2027,6 +2027,31 @@ function setupScrollReveals() {
   });
 }
 
+function setupProjectVideo() {
+  const container = element("project-video");
+  const source = container.dataset.youtubeUrl.trim();
+  if (!source) return;
+  let url;
+  try { url = new URL(source); } catch { return; }
+  let videoId = null;
+  if (url.protocol === "https:" && (url.hostname === "youtube.com" || url.hostname === "www.youtube.com" || url.hostname === "m.youtube.com")) {
+    videoId = url.pathname === "/watch" ? url.searchParams.get("v") : url.pathname.match(/^\/embed\/([\w-]{11})\/?$/)?.[1];
+  } else if (url.protocol === "https:" && url.hostname === "youtu.be") {
+    videoId = url.pathname.match(/^\/([\w-]{11})\/?$/)?.[1];
+  }
+  if (!videoId || !/^[\w-]{11}$/.test(videoId)) return;
+  const iframe = document.createElement("iframe");
+  iframe.src = `https://www.youtube.com/embed/${videoId}`;
+  iframe.title = "Project video: What the Global Average Hides";
+  iframe.loading = "lazy";
+  iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+  iframe.allowFullscreen = true;
+  const link = document.createElement("a");
+  link.href = `https://www.youtube.com/watch?v=${videoId}`;
+  link.textContent = "Watch the project video on YouTube";
+  container.replaceChildren(iframe, link);
+}
+
 function setupTakeawayLines() {
   const lines = document.querySelector(".takeaway-lines");
   if (!lines || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -2042,4 +2067,5 @@ function setupTakeawayLines() {
 
 setupScrollReveals();
 setupTakeawayLines();
+setupProjectVideo();
 start();

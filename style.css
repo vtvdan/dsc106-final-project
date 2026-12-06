@@ -410,18 +410,14 @@ details p {
   font-size: 19px;
 }
 .methods p,
-.prototype-notes p {
+.project-video p {
   max-width: 850px;
   font-size: 14px;
   color: var(--muted);
 }
 .methods h2,
-.prototype-notes h2 {
+.project-video h2 {
   font-size: 28px;
-}
-.prototype-notes h3 {
-  margin: 24px 0 10px;
-  font-size: 16px;
 }
 footer {
   padding: 28px 0 40px;
@@ -787,7 +783,7 @@ section {
   max-width: 670px;
 }
 .methods,
-.prototype-notes {
+.project-video {
   padding: 40px 0;
 }
 .global-label {
@@ -1140,8 +1136,7 @@ button:hover {
 .explorer-controls .city-control { flex: 0 1 300px; max-width: 100%; }
 .explorer-controls .city-menu { margin-top: 0; padding-top: 0; border-top: 0; }
 .explorer-controls .city-menu summary { min-height: 42px; }
-.prototype-notes > details { margin-top: 0; padding-top: 0; border-top: 0; }
-.prototype-notes summary { color: var(--ink); font-size: 20px; font-weight: 600; cursor: pointer; }
+.project-video iframe { display: block; width: min(100%, 720px); aspect-ratio: 16 / 9; border: 0; margin-bottom: 12px; }
 .view-controls button { min-height: 42px; padding: 7px 13px; border: 1px solid #b99682; border-radius: 5px; background: #fffaf6; cursor: pointer; }
 .view-controls button[aria-pressed="true"] { background: #8d3c29; color: white; border-color: #8d3c29; }
 .city-visibility { display: inline-flex; align-items: center; gap: 6px; margin: 0 4px; color: var(--ink); cursor: pointer; white-space: nowrap; }

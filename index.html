@@ -8,10 +8,10 @@
       content="Explore how projected warming differs across regions, latitude bands, and emissions scenarios using CMIP6 climate models."
     />
     <title>What the Global Average Hides</title>
-    <link rel="stylesheet" href="style.css?v=grid-globe65" />
+    <link rel="stylesheet" href="style.css?v=grid-globe66" />
     <script defer src="https://cdn.jsdelivr.net/npm/d3@7"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
-    <script defer src="main.js?v=grid-globe134"></script>
+    <script defer src="main.js?v=grid-globe135"></script>
   </head>
   <body>
     <main>
@@ -380,7 +380,8 @@
           Warming varies across latitudes, and its magnitude depends on the
           emissions scenario. Compare a polar band with a tropical band, then
           change scenarios to see how both their warming and their difference
-          evolve.
+          evolve. The linked maps and trend chart make it possible to compare
+          those differences across places, scenarios, and time.
         </p>
       </section>
 
@@ -435,43 +436,15 @@
         </p>
       </section>
 
-      <section class="prototype-notes" aria-labelledby="notes-heading">
-        <details>
-        <summary id="notes-heading">Prototype notes</summary>
-        <h3>What we have done so far</h3>
-        <p>
-          We processed original CMIP6 temperature grids from three models under
-          three emissions scenarios. We calculated day-weighted annual warming
-          against each model's 1995-2014 baseline and conservatively remapped
-          the results onto a shared 2.5° grid. We checked complete monthly
-          coverage, finite values, and preservation of global averages during
-          remapping. Two linked maps or globes now reveal geographic variation
-          across both latitude and longitude using area-weighted 5° display
-          cells. Readers can select a city, click a grid cell, select a whole
-          latitude band, or enter coordinates to explore warming over time. Global
-          averages and supplementary latitude-band comparisons are calculated
-          from the same gridded ensemble, and the page includes a global
-          overview, explanatory annotations, and methods.
-        </p>
-        <h3>What will be the most challenging part to design and why</h3>
-        <p>
-          The hardest design challenge is communicating geographic detail at the
-          resolution climate models actually support. City selections need to
-          make clear that the value is a regional cell average that may include
-          both land and ocean. The models have different native grids, so
-          their alignment and area weighting must remain reproducible and
-          verifiable. A second challenge is coordinating cell selections,
-          whole-band comparisons, scenario controls, and time-series charts so
-          readers can follow each comparison. Strong polar warming also creates
-          a wide numerical range, requiring a shared color scale that preserves
-          differences elsewhere. We will refine annotations and test whether
-          readers can explain the geographic patterns and the effects of
-          changing emissions scenarios.
-        </p>
-        </details>
+      <section class="project-video" aria-labelledby="video-heading">
+        <h2 id="video-heading">Project video</h2>
+        <!-- Add the updated YouTube URL to data-youtube-url when the video is ready. -->
+        <div id="project-video" data-youtube-url="">
+          <p id="video-placeholder">Our updated project video will be available here soon.</p>
+        </div>
       </section>
       <footer>
-        DSC 106 · Final project prototype<br />Ananya Bajaj · Daniel Vinh Vuong
+        DSC 106 · Final project<br />Ananya Bajaj · Daniel Vinh Vuong
         · Karl Gorski
       </footer>
     </main>
