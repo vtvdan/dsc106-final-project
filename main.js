@@ -1608,7 +1608,7 @@ function initialize(rows, land, metadata, grid) {
   let gapRevealState = "waiting";
   function makeChart(id, height) {
     const svg = d3.select(`#${id}`);
-    const margin = { left: 64, right: 30, top: 35, bottom: 45 };
+    const margin = { left: 64, right: id === "trend" ? 128 : 30, top: 35, bottom: 45 };
     const x = d3
       .scaleLinear()
       .domain([2015, 2100])
@@ -1693,6 +1693,15 @@ function initialize(rows, land, metadata, grid) {
     if (id === "gap") {
       [marker, firstDot, secondDot].forEach((item) => item.attr("class", "gap-reveal-marker"));
     }
+    // Trend chart only: print where each path ends in 2100, once playback reaches it.
+    const endLabels = id === "trend"
+      ? [0, 1].map(() => {
+        const group = svg.append("g").attr("class", "end-label").attr("display", "none");
+        group.append("text").attr("class", "end-label-value").attr("x", 10);
+        group.append("text").attr("class", "end-label-range").attr("x", 10).attr("dy", "1.25em");
+        return group;
+      })
+      : null;
     const line = d3
       .line()
       .x((point) => x(point.year))
@@ -1773,6 +1782,26 @@ function initialize(rows, land, metadata, grid) {
         marker.attr("display", trendRevealed ? null : "none");
         firstDot.attr("display", trendRevealed ? null : "none");
         secondDot.attr("display", trendRevealed ? null : "none");
+        const showEnds = trendRevealed && year === 2100;
+        const ends = [first, second].map((points, index) => {
+          const range = ranges?.[index ? "second" : "first"]?.[85];
+          return {value: points[85].value, range, y: y(points[85].value), height: range ? 30 : 16};
+        });
+        // Keep the two labels from overlapping when the paths end close together.
+        const [lower, upper] = ends[0].y >= ends[1].y ? [ends[0], ends[1]] : [ends[1], ends[0]];
+        lower.labelY = lower.y; upper.labelY = upper.y;
+        const overlap = upper.labelY + upper.height + 2 - lower.labelY;
+        if (overlap > 0) { upper.labelY -= overlap / 2; lower.labelY += overlap / 2; }
+        endLabels.forEach((group, index) => {
+          const end = ends[index];
+          const color = index ? secondPath.attr("stroke") : firstPath.attr("stroke");
+          group.attr("display", showEnds ? null : "none")
+            .attr("transform", `translate(${x(2100)},${end.labelY})`);
+          group.select(".end-label-value").attr("fill", color).attr("dy", "0.35em")
+            .text(`${signed(end.value)}`);
+          group.select(".end-label-range").attr("dy", "1.6em")
+            .text(end.range ? `models ${signed(end.range.low).replace(" °C", "")} to ${signed(end.range.high).replace(" °C", "")}` : "");
+        });
       }
     };
   }

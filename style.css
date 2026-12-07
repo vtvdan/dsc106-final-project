@@ -1286,3 +1286,15 @@ html { scrollbar-color: #c99279 #f3e9df; }
 @media (prefers-reduced-motion: reduce) {
   .chapter-nav, .chapter-nav a, .chapter-nav a span { transition: none; }
 }
+
+/* End-of-century value labels on the location trend chart */
+.end-label-value {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.end-label-range {
+  font-size: 11px;
+  fill: #6f6560;
+  font-variant-numeric: tabular-nums;
+}
