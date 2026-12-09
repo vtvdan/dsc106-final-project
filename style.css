@@ -525,6 +525,14 @@ footer {
 .project-name {
   font-weight: 650;
 }
+.intro .project-authors {
+  color: var(--muted);
+  opacity: 0.75;
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0 0 14px;
+  text-align: center;
+}
 .page-nav > div {
   display: flex;
   gap: 24px;
